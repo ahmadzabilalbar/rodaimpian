@@ -1042,10 +1042,10 @@ function whatsappText() {
   if (oneDay) lines.push(`Tarikh: ${[...dates][0]}`);
   lines.push('');
   recs.forEach((r, i) => {
-    const when = oneDay ? fmtTime(r.at) : `${fmtDate(r.at)} ${fmtTime(r.at)}`;
     const en = EN_BY_HEX.get(r.hex);
     const colour = en && en !== r.colour ? `*${r.colour}* / ${en}` : `*${r.colour}*`;
-    lines.push(`${i + 1}. ${r.name} - ${colour} (${when})`);
+    const when = oneDay ? '' : ` (${fmtDate(r.at)})`; // no time in the copy; date only if spins span days
+    lines.push(`${i + 1}. ${r.name} - ${colour}${when}`);
   });
   const pending = pendingNames();
   if (pending.length) {
