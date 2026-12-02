@@ -127,7 +127,43 @@
     font: inherit; color: inherit; background: #fff;
     border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
   }
-  .side { display: grid; gap: 20px; align-content: start; }
+  .side { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-content: start; min-width: 0; }
+  .panel { min-width: 0; }
+  button, canvas, select, summary, label { touch-action: manipulation; }
+  input[type=checkbox] { width: 20px; height: 20px; flex: none; }
+
+  .date-inline { display: none; }
+  .icon-btn.icon-sm { width: 34px; height: 34px; }
+  .icon-btn.icon-sm svg { width: 17px; height: 17px; }
+
+  /* Phones */
+  @media (max-width: 600px) {
+    header { padding: 14px 16px 6px; }
+    h1 { font-size: 22px; }
+    main { gap: 14px; padding: 4px 16px 32px; }
+    .side { gap: 14px; }
+    .panel { padding: 14px; }
+    /* 16px+ text stops iPhone zooming into fields; 44px+ targets for fingers */
+    select, input[type=text], input[type=password], textarea { font-size: 16px; min-height: 44px; }
+    .name-row input { padding: 8px 10px; }
+    button { min-height: 44px; }
+    .icon-btn { width: 44px; height: 44px; }
+    td .x { min-height: 36px; }
+    table { font-size: 13px; }
+    th, td { padding: 6px 4px; }
+    .turn select { flex: 1; min-width: 0; }
+    .mode { font-size: 12px; }
+    /* Records: date and time share one column so the table fits */
+    .col-date { display: none; }
+    .date-inline { display: inline; color: var(--muted); }
+    .bulk summary { padding: 10px 0; }
+    td .en { display: none; }
+    .col-num { display: none; }
+    .date-inline { font-size: 12px; }
+    .sw { width: 14px; height: 14px; }
+    .swatch-wrap { gap: 6px; }
+    .icon-btn.icon-sm { width: 40px; height: 40px; min-height: 40px; }
+  }
   .status { font-size: 13px; color: var(--muted); }
   .status.error { color: var(--danger); }
 
@@ -135,7 +171,7 @@
   table { width: 100%; border-collapse: collapse; font-size: 14px; }
   th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
-  td.swatch-cell { display: flex; align-items: center; gap: 8px; }
+  .swatch-wrap { display: flex; align-items: center; gap: 8px; }
   .sw { width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(0,0,0,.2); flex: none; }
   td .x { padding: 2px 8px; font-size: 13px; }
   .empty { color: var(--muted); padding: 14px 0; }
@@ -259,7 +295,7 @@
       </div>
       <div class="table-scroll">
         <table>
-          <thead><tr><th>#</th><th>Nama</th><th>Warna</th><th>Tarikh</th><th>Masa</th><th></th></tr></thead>
+          <thead><tr><th class="col-num">#</th><th>Nama</th><th>Warna</th><th class="col-date">Tarikh</th><th>Masa</th><th></th></tr></thead>
           <tbody id="records"></tbody>
         </table>
       </div>
@@ -605,7 +641,11 @@ function drawWheel() {
   ctx.clearRect(0, 0, size, size);
 
   const seg = (Math.PI * 2) / cols.length;
-  const fontPx = Math.max(18, Math.min(34, 520 / cols.length + 12));
+  // On small screens the English line would be unreadable: show the BM name only, larger.
+  const compact = canvas.clientWidth > 0 && canvas.clientWidth < 420;
+  const fontPx = compact
+    ? Math.max(24, Math.min(46, 560 / cols.length + 20))
+    : Math.max(18, Math.min(34, 520 / cols.length + 12));
   const slice = i => {
     const a0 = -Math.PI / 2 + i * seg; // segmen 0 bermula di penunjuk (atas)
     ctx.beginPath();
@@ -629,14 +669,16 @@ function drawWheel() {
     ctx.fillStyle = taken ? '#8a857c' : textColour(col.hex);
     // Two lines: BM name, English below in smaller text
     const enPx = Math.round(fontPx * 0.72);
-    const y1 = -enPx * 0.55, y2 = fontPx * 0.6;
+    const y1 = compact ? 0 : -enPx * 0.55, y2 = fontPx * 0.6;
     ctx.font = `700 ${fontPx}px system-ui, "Segoe UI", sans-serif`;
     ctx.fillText(col.name, R - 22, y1);
     const w = ctx.measureText(col.name).width;
-    ctx.font = `500 ${enPx}px system-ui, "Segoe UI", sans-serif`;
-    ctx.globalAlpha = taken ? 1 : 0.85;
-    ctx.fillText(col.en, R - 22, y2);
-    ctx.globalAlpha = 1;
+    if (!compact) {
+      ctx.font = `500 ${enPx}px system-ui, "Segoe UI", sans-serif`;
+      ctx.globalAlpha = taken ? 1 : 0.85;
+      ctx.fillText(col.en, R - 22, y2);
+      ctx.globalAlpha = 1;
+    }
     if (taken) ctx.fillRect(R - 22 - w, y1 - 1.5, w, 3);
     ctx.restore();
   });
@@ -934,13 +976,24 @@ function render() {
   tb.innerHTML = '';
   state.records.forEach((r, i) => {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td>${i + 1}</td><td></td>
-      <td class="swatch-cell"><span class="sw"></span><span></span></td>
-      <td class="nowrap">${fmtDate(r.at)}</td><td class="nowrap">${fmtTime(r.at)}</td>
-      <td><button class="ghost x edit-only" aria-label="Buang rekod">Batal</button></td>`;
+    tr.innerHTML = `<td class="col-num">${i + 1}</td><td></td>
+      <td class="swatch-cell"><div class="swatch-wrap"><span class="sw"></span><span></span></div></td>
+      <td class="nowrap col-date">${fmtDate(r.at)}</td>
+      <td class="nowrap"><span class="date-inline">${fmtDate(r.at)}<br></span>${fmtTime(r.at)}</td>
+      <td><button class="ghost icon-btn icon-sm edit-only" title="Batal: buang warna ${r.name}" aria-label="Batal: buang warna ${r.name}">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      </button></td>`;
     tr.children[1].textContent = r.name;
     tr.querySelector('.sw').style.background = r.hex;
-    tr.querySelector('.swatch-cell span:last-child').textContent = dual(r.colour, r.hex);
+    const colourCell = tr.querySelector('.swatch-cell span:last-child');
+    colourCell.textContent = r.colour;
+    const en = EN_BY_HEX.get(r.hex);
+    if (en && en !== r.colour) {
+      const enSpan = document.createElement('span');
+      enSpan.className = 'en';
+      enSpan.textContent = ` (${en})`;
+      colourCell.append(enSpan);
+    }
     tr.querySelector('button').onclick = () => removeRecord(r);
     tb.appendChild(tr);
   });
@@ -1107,6 +1160,13 @@ $('unique').onchange = async e => {
   try { state = await send('set_unique', { unique: e.target.checked }); render(); }
   catch (err) { setHint(err.message, true); e.target.checked = state.unique; }
 };
+
+// Redraw the wheel when the screen size changes (rotating a phone switches label style).
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(drawWheel, 150);
+});
 
 init();
 </script>
