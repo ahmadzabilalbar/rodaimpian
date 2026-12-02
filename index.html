@@ -1,0 +1,1114 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roda Impian</title>
+<style>
+  :root {
+    --bg: #f4f1ea;
+    --panel: #ffffff;
+    --ink: #1d1b18;
+    --muted: #6b665d;
+    --line: #ddd6c8;
+    --accent: #1d1b18;
+    --danger: #b3261e;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; } /* so display rules like .icon-btn can't un-hide elements */
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  header {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+    flex-wrap: wrap;
+    max-width: 1200px; margin: 0 auto; padding: 20px 16px 8px;
+  }
+  h1 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
+  h2 { margin: 0 0 12px; font-size: 17px; }
+  .mode { font-size: 13px; color: var(--muted); }
+  .mode.local { color: var(--danger); }
+
+  main {
+    max-width: 1200px; margin: 0 auto; padding: 8px 16px 40px;
+    display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+
+  .panel {
+    background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 18px;
+  }
+
+  /* Roda */
+  .turn { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .turn label { font-weight: 600; }
+  select, input[type=text] {
+    font: inherit; color: inherit; background: #fff;
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  }
+  select { min-width: 200px; }
+  select:focus, input:focus, button:focus-visible, canvas:focus-visible {
+    outline: 2px solid #2b6cdf; outline-offset: 2px;
+  }
+
+  .wheel-wrap {
+    position: relative; width: min(100%, 520px); aspect-ratio: 1; margin: 0 auto;
+  }
+  #wheel {
+    width: 100%; height: 100%; display: block; border-radius: 50%; cursor: pointer;
+    transition: transform 5.2s cubic-bezier(.12, .7, .1, 1);
+    box-shadow: 0 6px 24px rgba(0,0,0,.18);
+  }
+  #wheel.disabled { cursor: not-allowed; }
+  .pointer {
+    position: absolute; top: -6px; left: 50%; transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 16px solid transparent; border-right: 16px solid transparent;
+    border-top: 30px solid var(--ink);
+    filter: drop-shadow(0 2px 2px rgba(0,0,0,.3));
+    pointer-events: none; z-index: 2;
+  }
+  .hub {
+    position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+    width: 18%; aspect-ratio: 1; border-radius: 50%;
+    background: var(--ink); color: #fff; border: 4px solid #fff;
+    display: grid; place-items: center; font-weight: 700; font-size: clamp(11px, 2.4vw, 15px);
+    pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.3);
+  }
+  .hint { text-align: center; color: var(--muted); margin: 12px 0 0; min-height: 1.45em; }
+
+  label.check { display: flex; gap: 8px; align-items: center; margin-top: 14px; color: var(--muted); font-size: 14px; }
+
+  /* Butang */
+  button {
+    font: inherit; cursor: pointer; border-radius: 8px; padding: 8px 14px;
+    border: 1px solid var(--ink); background: var(--ink); color: #fff;
+  }
+  button.ghost { background: transparent; color: var(--ink); border-color: var(--line); }
+  button.ghost:hover { border-color: var(--ink); }
+  button.danger { background: transparent; color: var(--danger); border-color: var(--danger); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .icon-btn { width: 40px; height: 40px; padding: 0; display: inline-grid; place-items: center; }
+  .icon-btn svg {
+    width: 20px; height: 20px; fill: none; stroke: currentColor;
+    stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+  }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  /* Nama */
+  .names {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin-bottom: 12px;
+  }
+  @media (max-width: 480px) { .names { grid-template-columns: minmax(0, 1fr); } }
+  .name-row { display: flex; align-items: center; gap: 6px; }
+  .name-row .num { width: 22px; text-align: right; color: var(--muted); font-size: 13px; flex: none; }
+  .name-row input { flex: 1; min-width: 0; padding: 6px 8px; }
+  .name-row input.dup { border-color: var(--danger); background: #fdecea; }
+  .name-row.current input {
+    background: #fff4cc; border-color: #c99a00; font-weight: 700;
+    box-shadow: 0 0 0 2px rgba(201, 154, 0, .35);
+  }
+  .name-row.current .num { color: var(--ink); font-weight: 700; }
+  .chip {
+    flex: none; width: 22px; height: 22px; border-radius: 50%;
+    border: 1px dashed var(--line);
+  }
+  .chip.set { border: 1px solid rgba(0,0,0,.25); }
+
+  .bulk { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .bulk summary { cursor: pointer; font-weight: 600; }
+  .bulk textarea {
+    display: block; width: 100%; margin: 10px 0; resize: vertical;
+    font: inherit; color: inherit; background: #fff;
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px;
+  }
+  .side { display: grid; gap: 20px; align-content: start; }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.error { color: var(--danger); }
+
+  /* Rekod */
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+  td.swatch-cell { display: flex; align-items: center; gap: 8px; }
+  .sw { width: 18px; height: 18px; border-radius: 4px; border: 1px solid rgba(0,0,0,.2); flex: none; }
+  td .x { padding: 2px 8px; font-size: 13px; }
+  .empty { color: var(--muted); padding: 14px 0; }
+  .table-scroll { overflow-x: auto; }
+  td.nowrap { white-space: nowrap; }
+  .count { font-weight: 400; color: var(--muted); font-size: 14px; }
+
+  /* Dialog keputusan */
+  dialog {
+    border: none; border-radius: 14px; padding: 0; width: min(92vw, 380px);
+    box-shadow: 0 20px 60px rgba(0,0,0,.35);
+  }
+  dialog::backdrop { background: rgba(20,18,15,.55); }
+  .result-swatch {
+    height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 2px; font-size: 28px; font-weight: 700;
+  }
+  .result-body { padding: 18px; text-align: center; }
+  .result-body p { margin: 0 0 16px; font-size: 18px; }
+
+  /* Admin & mod acara */
+  .head-right { gap: 10px; }
+  .badge {
+    font-size: 12px; font-weight: 700; letter-spacing: .05em;
+    padding: 4px 10px; border-radius: 999px; background: var(--danger); color: #fff;
+  }
+  #eventBtn[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .viewer-note {
+    margin: 0 0 14px; padding: 10px 12px; border-radius: 8px;
+    background: #fdecea; color: var(--danger); font-size: 14px;
+  }
+  .readonly .edit-only { display: none !important; }
+  .login-form { padding: 20px; display: grid; gap: 12px; }
+  .login-form h2 { margin: 0; }
+  .login-form input { width: 100%; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Roda Impian</h1>
+  <div class="row head-right">
+    <span id="mode" class="mode">Menyambung…</span>
+    <span id="eventBadge" class="badge" hidden>MOD ACARA</span>
+    <button class="ghost icon-btn" id="eventBtn" hidden aria-pressed="false"></button>
+    <button class="ghost icon-btn" id="adminBtn" hidden title="Log masuk admin" aria-label="Log masuk admin">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M14 9l2 2"/></svg>
+    </button>
+    <button class="ghost icon-btn" id="logoutBtn" hidden title="Log keluar admin" aria-label="Log keluar admin">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+
+  <section class="panel" aria-label="Roda">
+    <p id="viewerNote" class="viewer-note" hidden>
+      Mod acara: hanya admin boleh memutar roda. Keputusan dipaparkan di sini secara langsung.
+    </p>
+    <div class="turn">
+      <label for="who">Giliran</label>
+      <select id="who"></select>
+    </div>
+
+    <div class="wheel-wrap">
+      <div class="pointer" aria-hidden="true"></div>
+      <canvas id="wheel" width="1040" height="1040" tabindex="0" role="button"
+              aria-label="Putar roda"></canvas>
+      <div class="hub" aria-hidden="true">PUTAR</div>
+    </div>
+    <p id="hint" class="hint"></p>
+
+    <label class="check">
+      <input type="checkbox" id="unique" checked>
+      Setiap warna hanya boleh dimenangi sekali (warna yang sudah diambil dikeluarkan dari roda)
+    </label>
+
+    <div class="turn" style="margin: 12px 0 0;">
+      <label for="colourCount">Bilangan warna</label>
+      <select id="colourCount" style="min-width: 90px;"></select>
+    </div>
+    <p id="countNote" class="status error" style="margin: 6px 0 0;"></p>
+  </section>
+
+  <div class="side">
+    <section class="panel" aria-label="Nama">
+      <h2>Nama <span class="count" id="nameCount"></span></h2>
+      <div class="names" id="names"></div>
+      <div class="row edit-only">
+        <button id="saveNames">Simpan nama</button>
+        <button class="ghost icon-btn" id="shuffleNames" title="Rawakkan susunan nama" aria-label="Rawakkan susunan nama">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
+        </button>
+        <span id="shuffleLeft" class="status" title="Baki rawak"></span>
+        <span id="nameStatus" class="status"></span>
+      </div>
+
+      <details id="bulk" class="bulk edit-only">
+        <summary>Tampal nama (satu nama setiap baris)</summary>
+        <textarea id="bulkText" rows="10" aria-label="Senarai nama, satu nama setiap baris"
+                  placeholder="Ali&#10;Siti&#10;Ahmad"></textarea>
+        <div class="row">
+          <button id="bulkLoad">Muat &amp; simpan nama</button>
+          <span id="bulkInfo" class="status"></span>
+        </div>
+      </details>
+    </section>
+
+    <section class="panel" aria-label="Rekod">
+      <div class="row" style="justify-content: space-between; margin-bottom: 8px;">
+        <h2 style="margin:0">Rekod <span class="count" id="recCount"></span></h2>
+        <div class="row">
+          <button class="ghost icon-btn" id="copyWa" title="Salin untuk WhatsApp" aria-label="Salin untuk WhatsApp">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+          </button>
+          <button class="danger icon-btn edit-only" id="resetAll" title="Padam semua rekod" aria-label="Padam semua rekod">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0-1 14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2L4 6M10 11v6M14 11v6"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th>#</th><th>Nama</th><th>Warna</th><th>Tarikh</th><th>Masa</th><th></th></tr></thead>
+          <tbody id="records"></tbody>
+        </table>
+      </div>
+      <div id="noRecords" class="empty">Belum ada putaran.</div>
+    </section>
+  </div>
+</main>
+
+<dialog id="result">
+  <div class="result-swatch" id="resultSwatch"></div>
+  <div class="result-body">
+    <p id="resultText"></p>
+    <button id="resultOk" autofocus>OK</button>
+  </div>
+</dialog>
+
+<dialog id="loginDlg">
+  <form id="loginForm" class="login-form">
+    <h2>Log masuk admin</h2>
+    <input type="password" id="loginPw" autocomplete="current-password"
+           aria-label="Kata laluan" placeholder="Kata laluan" required>
+    <p id="loginErr" class="status error" style="margin:0"></p>
+    <div class="row">
+      <button type="submit" id="loginSubmit">Log masuk</button>
+      <button type="button" class="ghost" id="loginCancel">Batal</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+const MAX = 24;
+// BM names checked against PRPM DBP (Kamus Dewan Edisi Keempat / Kamus Inggeris-Melayu Dewan).
+const COLOURS = [
+  { name: 'Merah',          en: 'Red',        hex: '#E53935' },
+  { name: 'Jingga',         en: 'Orange',     hex: '#FB8C00' },
+  { name: 'Emas',           en: 'Gold',       hex: '#D4A017' },
+  { name: 'Kuning',         en: 'Yellow',     hex: '#FDD835' },
+  { name: 'Hijau Muda',     en: 'Lime',       hex: '#AEEA00' },
+  { name: 'Hijau',          en: 'Green',      hex: '#43A047' },
+  { name: 'Hijau Tua',      en: 'Dark Green', hex: '#1B5E20' },
+  { name: 'Hijau Zaitun',   en: 'Olive',      hex: '#808000' },
+  { name: 'Hijau Kebiruan', en: 'Teal',       hex: '#00897B' },
+  { name: 'Sian',           en: 'Cyan',       hex: '#00BCD4' },
+  { name: 'Biru Langit',    en: 'Sky Blue',   hex: '#81D4FA' },
+  { name: 'Biru',           en: 'Blue',       hex: '#1E88E5' },
+  { name: 'Biru Tua',       en: 'Navy',       hex: '#1A237E' },
+  { name: 'Nila',           en: 'Indigo',     hex: '#4B0082' },
+  { name: 'Ungu',           en: 'Purple',     hex: '#8E24AA' },
+  { name: 'Lembayung',      en: 'Violet',     hex: '#B388FF' },
+  { name: 'Magenta',        en: 'Magenta',    hex: '#FF00FF' },
+  { name: 'Merah Jambu',    en: 'Pink',       hex: '#F48FB1' },
+  { name: 'Merah Manggis',  en: 'Maroon',     hex: '#800000' },
+  { name: 'Coklat',         en: 'Brown',      hex: '#6D4C41' },
+  { name: 'Kuning Air',     en: 'Beige',      hex: '#E8D9B5' },
+  { name: 'Kelabu',         en: 'Grey',       hex: '#9E9E9E' },
+  { name: 'Hitam',          en: 'Black',      hex: '#111111' },
+  { name: 'Putih',          en: 'White',      hex: '#FFFFFF' },
+];
+
+// "Jingga (Orange)"; records store the BM name, English is looked up by colour code.
+const EN_BY_HEX = new Map(COLOURS.map(c => [c.hex, c.en]));
+const dual = (name, hex) => {
+  const en = EN_BY_HEX.get(hex);
+  return en && en !== name ? `${name} (${en})` : name;
+};
+
+// When fewer colours are chosen, the most basic ones are used first.
+const PRIORITY = [
+  'Merah', 'Biru', 'Kuning', 'Hijau', 'Jingga', 'Ungu', 'Merah Jambu', 'Coklat',
+  'Hitam', 'Putih', 'Kelabu', 'Sian', 'Biru Tua', 'Hijau Tua', 'Merah Manggis', 'Emas',
+  'Hijau Muda', 'Biru Langit', 'Magenta', 'Nila', 'Hijau Zaitun', 'Hijau Kebiruan', 'Lembayung', 'Kuning Air',
+];
+
+let state = { names: Array(MAX).fill(''), records: [], unique: true, log: [], colourCount: 24 };
+
+// Format tetap: 02/12/2026 dan 16:45:09
+const fmtDate = iso => new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const fmtTime = iso => new Date(iso).toLocaleTimeString('en-GB', { hour12: false });
+let serverMode = false;
+let spinning = false;
+let rotation = 0; // darjah, kumulatif
+
+const $ = id => document.getElementById(id);
+const canvas = $('wheel');
+const ctx = canvas.getContext('2d');
+
+/* ---------- Simpanan: API PHP, atau pelayar ini jika PHP tidak dapat dicapai ---------- */
+const LS_KEY = 'rodaimpian-state';
+
+function loadLocal() {
+  try {
+    const s = JSON.parse(localStorage.getItem(LS_KEY));
+    if (s && Array.isArray(s.names)) return { log: [], colourCount: 24, ...s };
+  } catch (e) {}
+  return { names: Array(MAX).fill(''), records: [], unique: true, log: [], colourCount: 24 };
+}
+function saveLocal(s) {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(s)); } catch (e) {}
+}
+
+// Peraturan yang sama seperti api.php, untuk apabila halaman dibuka tanpa pelayan.
+function applyLocal(action, p) {
+  const s = structuredClone(state);
+  s.log = s.log || [];
+  const log = (event, detail) => s.log.push({ at: new Date().toISOString(), event, detail });
+  if (action === 'save_names') {
+    const seen = new Set();
+    for (const n of p.names) {
+      if (!n) continue;
+      const k = n.toLowerCase();
+      if (seen.has(k)) throw new Error(`Nama "${n}" dimasukkan lebih daripada sekali.`);
+      seen.add(k);
+    }
+    s.names = p.names;
+    log('Nama disimpan', `${seen.size} nama`);
+  } else if (action === 'set_unique') {
+    s.unique = !!p.unique;
+    log('Tetapan diubah', `Setiap warna sekali sahaja: ${s.unique ? 'HIDUP' : 'MATI'}`);
+  } else if (action === 'set_count') {
+    s.colourCount = p.count;
+    log('Tetapan diubah', `Bilangan warna: ${p.count}`);
+  } else if (action === 'add_record') {
+    for (const r of s.records) {
+      if (r.name === p.name) throw new Error(`${p.name} sudah mendapat warna (${r.colour}).`);
+      if (s.unique && r.hex === p.hex) throw new Error(`Warna ${p.colour} sudah diambil oleh ${r.name}.`);
+    }
+    s.records.push({ id: Math.random().toString(16).slice(2, 14), name: p.name,
+                     colour: p.colour, hex: p.hex, at: new Date().toISOString() });
+    log('Putaran', `${p.name} mendapat ${p.colour} (${p.hex})`);
+  } else if (action === 'delete_record') {
+    const r = s.records.find(r => r.id === p.id);
+    if (r) log('Batal', `Warna ${r.colour} milik ${r.name} dibuang`);
+    s.records = s.records.filter(r => r.id !== p.id);
+  } else if (action === 'reset') {
+    log('Padam semua', `${s.records.length} rekod dipadam`);
+    s.records = [];
+  }
+  saveLocal(s);
+  return s;
+}
+
+async function send(action, payload = {}) {
+  if (!serverMode) return applyLocal(action, payload);
+  const res = await fetch('api.php', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, ...payload }),
+  });
+  const body = await res.json().catch(() => ({ error: 'Pelayan memberi respons yang tidak sah.' }));
+  if (res.status === 403 && state.isAdmin) {
+    // Session ended on the server: drop back to the public view.
+    reloadState().catch(() => {});
+    throw new Error('Sesi admin telah tamat. Sila log masuk semula.');
+  }
+  if (!res.ok) throw new Error(body.error || 'Gagal menyimpan.');
+  return body;
+}
+
+async function fetchState() {
+  const res = await fetch('api.php', { cache: 'no-store' });
+  if (!res.ok) throw new Error('Gagal memuat data.');
+  return res.json();
+}
+
+async function init() {
+  try {
+    state = await fetchState();
+    serverMode = true;
+    setInterval(poll, 2500);
+  } catch (e) {
+    state = loadLocal();
+    $('mode').textContent = 'Pelayan tidak dapat dicapai: rekod disimpan dalam pelayar ini sahaja';
+    $('mode').classList.add('local');
+  }
+  renderNameInputs();
+  render();
+}
+
+/* ---------- Admin & mod acara ---------- */
+// Test mode: anyone can set up and spin. Event mode: only a logged-in admin.
+const canEdit = () => !serverMode || !state.eventMode || !!state.isAdmin;
+function openLogin() {
+  $('loginErr').textContent = '';
+  $('loginDlg').showModal();
+  $('loginPw').focus();
+}
+
+async function reloadState() {
+  state = await fetchState();
+  lastWinHex = null;
+  renderNameInputs();
+  render();
+}
+
+// Keep non-admin screens in sync; when the admin spins, viewers' wheels spin to the same colour.
+async function poll() {
+  if (spinning || document.hidden) return;
+  let s;
+  try { s = await fetchState(); } catch (e) { return; }
+  if (spinning) return;
+  if (state.isAdmin) {
+    // Admin screens are the source of changes; only watch for the session ending.
+    if (!s.isAdmin) {
+      await reloadState();
+      setHint('Sesi admin telah tamat. Sila log masuk semula.', true);
+    }
+    return;
+  }
+  if (JSON.stringify(s) === JSON.stringify(state)) return;
+
+  const namesChanged = JSON.stringify(s.names) !== JSON.stringify(state.names);
+  const typing = $('names').contains(document.activeElement) || $('bulk').contains(document.activeElement);
+  const oldIds = new Set(state.records.map(r => r.id));
+  const added = s.records.filter(r => !oldIds.has(r.id));
+  const sameWheel = s.colourCount === state.colourCount && s.unique === state.unique;
+
+  const apply = () => {
+    state = s;
+    if (namesChanged && !typing) renderNameInputs();
+    render();
+  };
+
+  if (added.length === 1 && sameWheel && !namesChanged) {
+    const rec = added[0];
+    const cols = activeColours();
+    const k = cols.findIndex(c => c.hex === rec.hex);
+    if (k >= 0) {
+      spinning = true;
+      lastWinHex = null;
+      drawWheel();
+      updateControls();
+      setHint(`Memutar untuk ${rec.name}…`);
+      animateTo(k, cols.length, () => {
+        spinning = false;
+        lastWinHex = rec.hex;
+        apply();
+        setHint('');
+        showResult(rec.name, cols[k]);
+      });
+      return;
+    }
+  }
+  if (added.length !== 1) lastWinHex = null;
+  apply();
+}
+
+async function login(e) {
+  e.preventDefault();
+  const err = $('loginErr');
+  err.textContent = '';
+  $('loginSubmit').disabled = true;
+  try {
+    await send('login', { password: $('loginPw').value });
+    $('loginPw').value = '';
+    $('loginDlg').close();
+    await reloadState();
+    setHint('Berjaya log masuk sebagai admin.');
+    setTimeout(() => setHint(''), 3000);
+  } catch (ex) {
+    err.textContent = ex.message;
+  }
+  $('loginSubmit').disabled = false;
+}
+
+async function logout() {
+  try { await send('logout'); await reloadState(); }
+  catch (e) { setHint(e.message, true); }
+}
+
+async function toggleEventMode() {
+  const on = !state.eventMode;
+  const msg = on
+    ? 'Hidupkan MOD ACARA?\n\nHanya admin boleh menetapkan nama, warna dan memutar roda. Orang lain hanya boleh melihat.'
+    : 'Matikan mod acara dan kembali ke MOD UJIAN?\n\nSesiapa sahaja akan boleh menetapkan dan memutar roda.';
+  if (!confirm(msg)) return;
+  const clearRecords = on && state.records.length > 0 &&
+    confirm(`Padam ${state.records.length} rekod ujian sebelum acara bermula?`);
+  try {
+    state = await send('set_event_mode', { on, clearRecords });
+    lastWinHex = null;
+    render();
+  } catch (ex) {
+    setHint(ex.message, true);
+  }
+}
+
+const LOCK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const UNLOCK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.5-2"/></svg>';
+
+function renderMode() {
+  if (!serverMode) return;
+  const ev = !!state.eventMode, admin = !!state.isAdmin;
+  $('mode').textContent = admin
+    ? (ev ? 'Log masuk sebagai admin' : 'Log masuk sebagai admin | Mod ujian')
+    : (ev ? '' : 'Mod ujian: sesiapa boleh mencuba');
+  $('mode').style.fontWeight = admin ? '700' : '';
+  $('eventBadge').hidden = !ev;
+  $('adminBtn').hidden = admin;
+  $('logoutBtn').hidden = !admin;
+  const eb = $('eventBtn');
+  eb.hidden = !admin;
+  eb.innerHTML = ev ? LOCK_ICON : UNLOCK_ICON;
+  eb.setAttribute('aria-pressed', String(ev));
+  eb.title = ev ? 'Mod acara HIDUP: klik untuk kembali ke mod ujian' : 'Mod ujian: klik untuk hidupkan mod acara';
+  eb.setAttribute('aria-label', eb.title);
+  $('viewerNote').hidden = canEdit();
+  document.body.classList.toggle('readonly', !canEdit());
+}
+
+/* ---------- Roda ---------- */
+function usedHexes() { return new Set(state.records.map(r => r.hex)); }
+
+// The chosen number of colours, kept in rainbow order on the wheel.
+function activeColours() {
+  const chosen = new Set(PRIORITY.slice(0, state.colourCount || 24));
+  return COLOURS.filter(c => chosen.has(c.name));
+}
+
+function wheelColours() {
+  if (!state.unique) return activeColours();
+  const used = usedHexes();
+  return activeColours().filter(c => !used.has(c.hex));
+}
+
+function textColour(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map(v => {
+    v /= 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  const L = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return L > 0.22 ? '#111' : '#fff';
+}
+
+// The wheel always shows every chosen colour so slices never shift after a win;
+// taken colours are faded and crossed out, and the spin can only land on available ones.
+let lastWinHex = null;
+
+function drawWheel() {
+  const cols = activeColours();
+  const avail = new Set(wheelColours().map(c => c.hex));
+  const size = canvas.width, c = size / 2, R = c - 6;
+  ctx.clearRect(0, 0, size, size);
+
+  const seg = (Math.PI * 2) / cols.length;
+  const fontPx = Math.max(18, Math.min(34, 520 / cols.length + 12));
+  const slice = i => {
+    const a0 = -Math.PI / 2 + i * seg; // segmen 0 bermula di penunjuk (atas)
+    ctx.beginPath();
+    ctx.moveTo(c, c);
+    ctx.arc(c, c, R, a0, a0 + seg);
+    ctx.closePath();
+    return a0;
+  };
+
+  cols.forEach((col, i) => {
+    const taken = !avail.has(col.hex) && col.hex !== lastWinHex;
+    const a0 = slice(i);
+    ctx.fillStyle = col.hex; ctx.fill();
+    if (taken) { ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.fill(); }
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.stroke();
+
+    ctx.save();
+    ctx.translate(c, c);
+    ctx.rotate(a0 + seg / 2);
+    ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = taken ? '#8a857c' : textColour(col.hex);
+    // Two lines: BM name, English below in smaller text
+    const enPx = Math.round(fontPx * 0.72);
+    const y1 = -enPx * 0.55, y2 = fontPx * 0.6;
+    ctx.font = `700 ${fontPx}px system-ui, "Segoe UI", sans-serif`;
+    ctx.fillText(col.name, R - 22, y1);
+    const w = ctx.measureText(col.name).width;
+    ctx.font = `500 ${enPx}px system-ui, "Segoe UI", sans-serif`;
+    ctx.globalAlpha = taken ? 1 : 0.85;
+    ctx.fillText(col.en, R - 22, y2);
+    ctx.globalAlpha = 1;
+    if (taken) ctx.fillRect(R - 22 - w, y1 - 1.5, w, 3);
+    ctx.restore();
+  });
+
+  // Outline the slice that was just won so it visibly matches the result.
+  const win = cols.findIndex(col => col.hex === lastWinHex);
+  if (win >= 0) {
+    slice(win);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 12; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.lineWidth = 4; ctx.strokeStyle = '#1d1b18'; ctx.stroke();
+  }
+
+  ctx.beginPath(); ctx.arc(c, c, R, 0, Math.PI * 2);
+  ctx.lineWidth = 10; ctx.strokeStyle = '#1d1b18'; ctx.stroke();
+}
+
+function randomInt(n) {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return buf[0] % n;
+}
+
+// Rotate the wheel so slice k (of n) stops under the top pointer, then call done().
+function animateTo(k, n, done) {
+  const segDeg = 360 / n;
+  const jitter = (Math.random() - 0.5) * segDeg * 0.7; // tidak sentiasa berhenti tepat di tengah
+  // Putaran ikut jam r meletakkan segmen pada sudut (-r mod 360) di bawah penunjuk atas.
+  const target = ((360 - ((k + 0.5) * segDeg + jitter)) % 360 + 360) % 360;
+  const current = ((rotation % 360) + 360) % 360;
+  rotation += 360 * (5 + randomInt(3)) + ((target - current + 360) % 360);
+  canvas.style.transform = `rotate(${rotation}deg)`;
+
+  let finished = false;
+  const finish = () => { if (!finished) { finished = true; done(); } };
+  canvas.addEventListener('transitionend', finish, { once: true });
+  setTimeout(finish, 5600); // sandaran jika transitionend tidak berlaku
+}
+
+function spin() {
+  if (spinning) return;
+  if (!canEdit()) { setHint('Mod acara: hanya admin boleh memutar roda.', true); return; }
+  const who = $('who').value;
+  const cols = activeColours();
+  const avail = new Set(wheelColours().map(c => c.hex));
+  const availIdx = cols.map((col, i) => i).filter(i => avail.has(cols[i].hex));
+  if (mismatchMessage()) { alertIfMismatch(); return; }
+  if (!who) { setHint(pendingNames().length ? 'Pilih nama dahulu.' : 'Semua orang sudah mendapat warna. Padam rekod untuk mula semula.', true); return; }
+  if (!availIdx.length) { setHint('Tiada warna lagi di roda.', true); return; }
+
+  spinning = true;
+  lastWinHex = null;
+  drawWheel();
+  updateControls();
+  setHint(`Memutar untuk ${who}…`);
+
+  const k = availIdx[randomInt(availIdx.length)];
+  animateTo(k, cols.length, () => finishSpin(who, cols[k]));
+}
+
+async function finishSpin(name, col) {
+  lastWinHex = col.hex;
+  try {
+    state = await send('add_record', { name, colour: col.name, hex: col.hex });
+    showResult(name, col);
+    setHint('');
+  } catch (e) {
+    setHint(`Tidak direkodkan: ${e.message}`, true);
+  }
+  spinning = false;
+  render();
+}
+
+function showResult(name, col) {
+  const sw = $('resultSwatch');
+  sw.style.background = col.hex;
+  sw.style.color = textColour(col.hex);
+  sw.innerHTML = '';
+  const bm = document.createElement('div');
+  bm.textContent = col.name;
+  const en = document.createElement('div');
+  en.textContent = col.en;
+  en.style.cssText = 'font-size: 18px; font-weight: 500; opacity: .85; text-align: center;';
+  sw.append(bm, en);
+  $('resultText').textContent = `${name} mendapat warna ${dual(col.name, col.hex)}`;
+  $('result').showModal();
+}
+
+function setHint(msg, isError = false) {
+  const h = $('hint');
+  h.textContent = msg;
+  h.style.color = isError ? 'var(--danger)' : '';
+}
+
+/* ---------- Nama ---------- */
+// One name box per colour on the wheel. keepTyped keeps unsaved text when the box count changes.
+function renderNameInputs(keepTyped = false) {
+  const wrap = $('names');
+  const typed = keepTyped ? [...wrap.querySelectorAll('input')].map(i => i.value) : [];
+  const n = state.colourCount || MAX;
+  wrap.innerHTML = '';
+  for (let i = 0; i < n; i++) {
+    const row = document.createElement('div');
+    row.className = 'name-row';
+    row.innerHTML = `<span class="num">${i + 1}</span>
+      <input type="text" maxlength="60" aria-label="Nama ${i + 1}" placeholder="Nama ${i + 1}">
+      <span class="chip" title=""></span>`;
+    row.querySelector('input').value = i < typed.length ? typed[i] : (state.names[i] || '');
+    row.querySelector('input').addEventListener('input', markDuplicateInputs);
+    wrap.appendChild(row);
+  }
+  markDuplicateInputs();
+}
+
+/* ---------- Semakan nama berulang ---------- */
+const cleanName = s => s.trim().replace(/\s+/g, ' ');
+
+// Returns [{ name, nums: [3, 7] }] for every name that appears more than once (ignores case and spaces).
+function findDuplicates(names) {
+  const groups = new Map();
+  names.forEach((n, i) => {
+    const c = cleanName(n);
+    if (!c) return;
+    const k = c.toLowerCase();
+    if (!groups.has(k)) groups.set(k, { name: c, nums: [] });
+    groups.get(k).nums.push(i + 1);
+  });
+  return [...groups.values()].filter(g => g.nums.length > 1);
+}
+
+const dupText = (dups, label) =>
+  dups.map(d => `- ${d.name} (${label} ${d.nums.join(', ')})`).join('\n');
+
+function markDuplicateInputs() {
+  const inputs = [...$('names').querySelectorAll('input')];
+  const dupNums = new Set(findDuplicates(inputs.map(i => i.value)).flatMap(d => d.nums));
+  inputs.forEach((inp, i) => {
+    inp.classList.toggle('dup', dupNums.has(i + 1));
+    inp.title = dupNums.has(i + 1) ? 'Nama berulang' : '';
+  });
+  return dupNums.size > 0;
+}
+
+// Number of names must equal number of colours on the wheel.
+function mismatchMessage() {
+  const filled = state.names.filter(Boolean).length;
+  const count = state.colourCount || 24;
+  if (filled === count) return '';
+  if (filled < count) {
+    return `Ada ${count - filled} kotak nama kosong: bilangan nama (${filled}) mesti sama dengan bilangan warna (${count}).`;
+  }
+  return `Bilangan nama (${filled}) tidak sama dengan bilangan warna (${count}).`;
+}
+
+// Drop empty boxes and shrink the colour count to the number of names.
+async function removeEmptyBoxes() {
+  const names = state.names.slice(0, state.colourCount || MAX).filter(Boolean);
+  if (names.length < 2) { alert('Sekurang-kurangnya 2 nama diperlukan.'); return; }
+  try {
+    state = await send('save_names', { names });
+    await setColourCount(names.length);
+    renderNameInputs();
+    render();
+  } catch (e) { setHint(e.message, true); }
+}
+
+function alertIfMismatch() {
+  const msg = mismatchMessage();
+  if (msg) alert(`${msg}\n\nSila samakan bilangan nama dan bilangan warna.`);
+}
+
+async function setColourCount(n) {
+  lastWinHex = null;
+  try { state = await send('set_count', { count: n }); }
+  catch (err) { setHint(err.message, true); }
+  render();
+}
+
+function pendingNames() {
+  const done = new Set(state.records.map(r => r.name));
+  return state.names.filter(n => n && !done.has(n));
+}
+
+async function saveNames(source = '') {
+  const names = [...$('names').querySelectorAll('input')].map(i => cleanName(i.value));
+  const status = $('nameStatus');
+  status.classList.remove('error');
+  const dups = findDuplicates(names);
+  if (dups.length) {
+    markDuplicateInputs();
+    status.textContent = 'Ada nama berulang. Tidak disimpan.';
+    status.classList.add('error');
+    alert(`Nama berulang ditemui:\n${dupText(dups, 'no.')}\n\nSila betulkan sebelum menyimpan.`);
+    return false;
+  }
+  try {
+    state = await send('save_names', { names, source });
+    status.textContent = 'Disimpan.';
+    render();
+    alertIfMismatch();
+  } catch (e) {
+    status.textContent = e.message;
+    status.classList.add('error');
+  }
+}
+
+// The server shuffles the saved names (max 3 times) so the limit can't be bypassed.
+const MAX_SHUFFLES = 3;
+const shufflesLeft = () => Math.max(0, MAX_SHUFFLES - (state.shuffles || 0));
+
+async function shuffleNames() {
+  const status = $('nameStatus');
+  status.classList.remove('error');
+  const typed = [...$('names').querySelectorAll('input')].map(i => cleanName(i.value));
+  const saved = state.names.slice(0, typed.length);
+  if (typed.some((n, i) => n !== (saved[i] || ''))) {
+    alert('Ada perubahan nama yang belum disimpan. Klik "Simpan nama" dahulu.');
+    return;
+  }
+  const left = shufflesLeft();
+  if (!left) { alert(`Susunan nama hanya boleh dirawak ${MAX_SHUFFLES} kali.`); return; }
+  if (!confirm(`Rawakkan susunan nama? Baki: ${left} kali (selepas ini tinggal ${left - 1}).`)) return;
+  try {
+    if (!serverMode) throw new Error('Memerlukan pelayan.');
+    state = await send('shuffle');
+    $('who').value = ''; // Giliran jumps to the first name that hasn't spun yet
+    renderNameInputs();
+    render();
+    status.textContent = `Susunan nama dirawak. Baki: ${shufflesLeft()} kali.`;
+  } catch (e) {
+    status.textContent = e.message;
+    status.classList.add('error');
+  }
+}
+
+// Highlight the name box of whoever is selected in Giliran.
+function markCurrentTurn() {
+  const who = $('who').value;
+  $('names').querySelectorAll('.name-row').forEach((row, i) => {
+    const on = !!who && state.names[i] === who;
+    row.classList.toggle('current', on);
+  });
+}
+
+/* ---------- Paparan ---------- */
+function render() {
+  renderMode();
+  if ($('names').children.length !== (state.colourCount || MAX)) renderNameInputs(true);
+  drawWheel();
+  $('unique').checked = state.unique;
+
+  // Bulatan warna di sebelah setiap nama
+  const byName = new Map(state.records.map(r => [r.name, r]));
+  $('names').querySelectorAll('.name-row').forEach((row, i) => {
+    const chip = row.querySelector('.chip');
+    const rec = byName.get(state.names[i]);
+    chip.classList.toggle('set', !!rec);
+    chip.style.background = rec ? rec.hex : '';
+    chip.title = rec ? dual(rec.colour, rec.hex) : 'Belum ada warna';
+  });
+  const filled = state.names.filter(Boolean).length;
+  $('nameCount').textContent = `(${filled}/${state.colourCount || MAX})`;
+
+  $('colourCount').value = String(state.colourCount || 24);
+  const note = $('countNote');
+  note.textContent = '';
+  const msg = mismatchMessage();
+  if (msg && !canEdit()) {
+    note.append('Menunggu admin menyamakan bilangan nama dan bilangan warna.');
+  } else if (msg) {
+    note.append(msg + ' ');
+    const fix = document.createElement('button');
+    fix.className = 'ghost x';
+    fix.textContent = 'Buang kotak kosong';
+    fix.disabled = filled < 2;
+    fix.onclick = removeEmptyBoxes;
+    note.append(fix);
+  }
+
+  // Giliran: hanya nama yang belum mendapat warna
+  const sel = $('who');
+  const prev = sel.value;
+  const pending = pendingNames();
+  sel.innerHTML = '';
+  if (!pending.length) {
+    sel.add(new Option(filled ? 'Semua sudah mendapat warna' : 'Masukkan nama dahulu', ''));
+  } else {
+    pending.forEach(n => sel.add(new Option(n, n)));
+    sel.value = pending.includes(prev) ? prev : pending[0];
+  }
+  markCurrentTurn();
+
+  // Jadual rekod
+  const tb = $('records');
+  tb.innerHTML = '';
+  state.records.forEach((r, i) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${i + 1}</td><td></td>
+      <td class="swatch-cell"><span class="sw"></span><span></span></td>
+      <td class="nowrap">${fmtDate(r.at)}</td><td class="nowrap">${fmtTime(r.at)}</td>
+      <td><button class="ghost x edit-only" aria-label="Buang rekod">Batal</button></td>`;
+    tr.children[1].textContent = r.name;
+    tr.querySelector('.sw').style.background = r.hex;
+    tr.querySelector('.swatch-cell span:last-child').textContent = dual(r.colour, r.hex);
+    tr.querySelector('button').onclick = () => removeRecord(r);
+    tb.appendChild(tr);
+  });
+  $('noRecords').hidden = state.records.length > 0;
+  $('recCount').textContent = `(${state.records.length}/${filled || MAX})`;
+  updateControls();
+}
+
+function updateControls() {
+  const edit = canEdit();
+  const lock = spinning || !edit;
+  const can = !lock && !!$('who').value && wheelColours().length > 0 && !mismatchMessage();
+  canvas.classList.toggle('disabled', !can);
+  canvas.setAttribute('aria-disabled', String(!can));
+  $('who').disabled = lock;
+  $('saveNames').disabled = lock;
+  $('bulkLoad').disabled = lock;
+  $('resetAll').disabled = lock || !state.records.length;
+  $('unique').disabled = lock;
+  $('colourCount').disabled = lock;
+  $('eventBtn').disabled = spinning;
+  const left = shufflesLeft();
+  $('shuffleNames').disabled = lock || !left;
+  $('shuffleNames').title = `Rawakkan susunan nama (baki ${left} kali)`;
+  $('shuffleNames').setAttribute('aria-label', $('shuffleNames').title);
+  $('shuffleLeft').textContent = `${left}/${MAX_SHUFFLES}`;
+  $('names').querySelectorAll('input').forEach(inp => { inp.readOnly = !edit; });
+}
+
+async function removeRecord(r) {
+  if (spinning) return;
+  if (!confirm(`Buang warna ${r.colour} milik ${r.name}? Beliau boleh memutar semula.`)) return;
+  try { state = await send('delete_record', { id: r.id }); render(); }
+  catch (e) { setHint(e.message, true); }
+}
+
+// Plain text using WhatsApp markup (*bold*), no emoji.
+function whatsappText() {
+  const recs = state.records;
+  const dates = new Set(recs.map(r => fmtDate(r.at)));
+  const oneDay = dates.size === 1;
+  const lines = ['*Roda Impian - Keputusan*'];
+  if (oneDay) lines.push(`Tarikh: ${[...dates][0]}`);
+  lines.push('');
+  recs.forEach((r, i) => {
+    const when = oneDay ? fmtTime(r.at) : `${fmtDate(r.at)} ${fmtTime(r.at)}`;
+    const en = EN_BY_HEX.get(r.hex);
+    const colour = en && en !== r.colour ? `*${r.colour}* / ${en}` : `*${r.colour}*`;
+    lines.push(`${i + 1}. ${r.name} - ${colour} (${when})`);
+  });
+  const pending = pendingNames();
+  if (pending.length) {
+    lines.push('', `*Belum mendapat warna (${pending.length}):*`);
+    pending.forEach(n => lines.push(`- ${n}`));
+  }
+  return lines.join('\n');
+}
+
+async function copyToClipboard(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (e) {
+    // Fallback for pages not opened on localhost/https
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return ok;
+  }
+}
+
+async function copyWhatsapp() {
+  const btn = $('copyWa');
+  if (!state.records.length) { setHint('Belum ada rekod untuk disalin.', true); return; }
+  const ok = await copyToClipboard(whatsappText());
+  const original = btn.dataset.icon || (btn.dataset.icon = btn.innerHTML); // safe on double-click
+  btn.innerHTML = ok
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+  btn.title = ok ? 'Disalin' : 'Gagal menyalin';
+  setHint(ok ? 'Keputusan disalin. Tampal dalam WhatsApp.' : 'Gagal menyalin.', !ok);
+  setTimeout(() => {
+    btn.innerHTML = original;
+    btn.title = 'Salin untuk WhatsApp';
+    setHint('');
+  }, 2000);
+}
+
+/* ---------- Peristiwa ---------- */
+canvas.addEventListener('click', spin);
+canvas.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); spin(); }
+});
+$('saveNames').onclick = () => saveNames();
+$('who').addEventListener('change', markCurrentTurn);
+
+const bulkLines = () => $('bulkText').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+function updateBulkInfo() {
+  const lines = bulkLines();
+  const n = lines.length;
+  const dups = findDuplicates(lines);
+  const info = $('bulkInfo');
+  let msg = n > MAX ? `${n} nama: hanya ${MAX} pertama akan dimuat.` : `${n} nama`;
+  if (dups.length) msg += ` | Nama berulang: ${dups.map(d => `${d.name} (baris ${d.nums.join(', ')})`).join('; ')}`;
+  info.textContent = msg;
+  info.classList.toggle('error', n > MAX || dups.length > 0);
+}
+$('bulk').addEventListener('toggle', () => {
+  if ($('bulk').open && !$('bulkText').value.trim()) {
+    $('bulkText').value = state.names.filter(Boolean).join('\n');
+  }
+  updateBulkInfo();
+});
+$('bulkText').addEventListener('input', updateBulkInfo);
+$('bulkLoad').onclick = async () => {
+  const lines = bulkLines();
+  if (!lines.length) { $('bulkInfo').textContent = 'Tiada nama untuk dimuat.'; $('bulkInfo').classList.add('error'); return; }
+  const dups = findDuplicates(lines);
+  if (dups.length) {
+    alert(`Nama berulang ditemui:\n${dupText(dups, 'baris')}\n\nSila betulkan sebelum memuat.`);
+    return;
+  }
+  if (lines.length < 2) { $('bulkInfo').textContent = 'Sekurang-kurangnya 2 nama diperlukan.'; $('bulkInfo').classList.add('error'); return; }
+  if (state.records.length && !confirm('Sebahagian nama sudah mendapat warna. Gantikan senarai nama?')) return;
+  const use = lines.slice(0, MAX);
+  // The name list sets the number of colours.
+  if (use.length !== (state.colourCount || MAX)) await setColourCount(use.length);
+  $('names').querySelectorAll('input').forEach((inp, i) => { inp.value = use[i] || ''; });
+  await saveNames();
+  if (!$('nameStatus').classList.contains('error')) {
+    $('nameStatus').textContent = `${use.length} nama dimuat & disimpan. Bilangan warna: ${use.length}.`;
+  }
+};
+$('copyWa').onclick = copyWhatsapp;
+$('adminBtn').onclick = openLogin;
+$('loginCancel').onclick = () => $('loginDlg').close();
+$('loginForm').addEventListener('submit', login);
+$('logoutBtn').onclick = logout;
+$('eventBtn').onclick = toggleEventMode;
+$('shuffleNames').onclick = shuffleNames;
+$('resultOk').onclick = () => $('result').close();
+$('resetAll').onclick = async () => {
+  if (!confirm('Padam SEMUA rekod? Senarai nama akan dikekalkan.')) return;
+  try { state = await send('reset'); render(); } catch (e) { setHint(e.message, true); }
+};
+for (let n = 2; n <= COLOURS.length; n++) $('colourCount').add(new Option(String(n), String(n)));
+$('colourCount').onchange = async e => {
+  const n = Number(e.target.value);
+  // Don't silently drop names that sit in boxes beyond the new count.
+  const values = [...$('names').querySelectorAll('input')].map(i => cleanName(i.value));
+  const cut = values.slice(n).filter(Boolean);
+  if (cut.length) {
+    alert(`Tidak boleh kurangkan kepada ${n} warna. ${cut.length} nama di kotak ${n + 1} ke atas akan hilang:\n- ${cut.join('\n- ')}\n\nBuang nama tersebut dahulu.`);
+    e.target.value = String(state.colourCount || MAX);
+    return;
+  }
+  await setColourCount(n);
+};
+$('unique').onchange = async e => {
+  try { state = await send('set_unique', { unique: e.target.checked }); render(); }
+  catch (err) { setHint(err.message, true); e.target.checked = state.unique; }
+};
+
+init();
+</script>
+</body>
+</html>

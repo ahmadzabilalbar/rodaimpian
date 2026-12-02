@@ -1,0 +1,3 @@
+# Runtime data: names, results, admin password hash, sessions
+data/*
+!data/.htaccess
