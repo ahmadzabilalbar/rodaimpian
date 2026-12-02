@@ -1,3 +1,7 @@
 # Runtime data: names, results, admin password hash, sessions
 data/*
 !data/.htaccess
+
+# Vercel local files (project link, pulled secrets)
+.vercel
+.env*
