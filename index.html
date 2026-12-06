@@ -127,6 +127,21 @@
   }
   .chip.set { border: 1px solid rgba(0,0,0,.25); }
 
+  .month-locks { margin: 12px 0 0; }
+  .month-locks p { margin: 0 0 8px; font-size: 14px; color: var(--muted); }
+  .month-lock-btns { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  @media (max-width: 480px) { .month-lock-btns { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .month-lock {
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    min-height: 36px; padding: 4px 6px; font-size: 13px; font-weight: 600;
+    background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 8px;
+    border-left: 6px solid var(--mc);
+  }
+  .month-lock svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.4; display: none; }
+  .month-lock[aria-pressed="true"] { background: #e7e2d9; color: #6f6a61; text-decoration: line-through; border-left-color: #b9b2a6; }
+  .month-lock[aria-pressed="true"] svg { display: block; }
+  @media (max-width: 600px) { .month-lock { min-height: 44px; } }
+
   .bulk { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
   .bulk summary { cursor: pointer; font-weight: 600; }
   .bulk textarea {
@@ -269,9 +284,13 @@
       <span id="uniqueLabel">Setiap warna hanya boleh dimenangi sekali (warna yang sudah diambil dikeluarkan dari roda)</span>
     </label>
 
-    <div class="turn" style="margin: 12px 0 0;">
+    <div class="turn" id="countRow" style="margin: 12px 0 0;">
       <label for="colourCount" id="countLabel">Bilangan warna</label>
       <select id="colourCount" style="min-width: 90px;"></select>
+    </div>
+    <div class="month-locks" id="monthLocks" hidden>
+      <p>Kunci bulan (bulan berkunci tidak dimasukkan dalam putaran):</p>
+      <div class="month-lock-btns" id="monthLockBtns"></div>
     </div>
     <p id="countNote" class="status error" style="margin: 6px 0 0;"></p>
   </section>
@@ -442,8 +461,12 @@ const isMonth = () => wheelType() === 'month';
 const isDraw = () => wheelType() === 'number';
 const noun = () => TYPES[wheelType()].toLowerCase();
 const LIMITS = { colour: COLOURS.length, month: MONTHS.length, number: NUMBERS.length };
-const maxItems = () => LIMITS[wheelType()];
-const itemCount = () => Math.min(state.colourCount || MAX, maxItems());
+// Month wheel: locked months stay on the wheel but are never landed on.
+const lockedMonths = () => new Set(isMonth() ? (state.lockedMonths || []) : []);
+const limitFor = type => (type === 'month' ? MONTHS.length - (state.lockedMonths || []).length : LIMITS[type]);
+const maxItems = () => limitFor(wheelType());
+// Name boxes: month wheel = open months; others = the chosen count.
+const itemCount = () => (isMonth() ? maxItems() : Math.min(state.colourCount || MAX, maxItems()));
 
 // When fewer colours are chosen, the most basic ones are used first.
 const PRIORITY = [
@@ -499,12 +522,15 @@ function applyLocal(action, p) {
     if (s.records.length) throw new Error('Padam semua rekod dahulu sebelum menukar jenis roda.');
     const filled = s.names.filter(Boolean).length;
     const type = p.type in TYPES ? p.type : 'colour', w = TYPES[type].toLowerCase();
-    if (filled > LIMITS[type]) {
-      throw new Error(`Roda ${w} hanya ada ${LIMITS[type]} ${w}, tetapi ada ${filled} nama. Kurangkan nama kepada ${LIMITS[type]} atau kurang dahulu.`);
+    if (filled > limitFor(type)) {
+      throw new Error(`Roda ${w} hanya ada ${limitFor(type)} ${w}, tetapi ada ${filled} nama. Kurangkan nama kepada ${limitFor(type)} atau kurang dahulu.`);
     }
     s.wheelType = type;
-    s.colourCount = Math.min(s.colourCount || MAX, LIMITS[type]);
+    if (type !== 'month') s.colourCount = Math.min(s.colourCount || MAX, LIMITS[type]);
     log('Tetapan diubah', `Jenis roda: ${TYPES[s.wheelType]}`);
+  } else if (action === 'set_locked') {
+    s.lockedMonths = MONTHS.map(m => m.name).filter(m => p.months.includes(m));
+    log('Tetapan diubah', `Bulan dikunci: ${s.lockedMonths.join(', ') || 'tiada'}`);
   } else if (action === 'set_unique') {
     s.unique = !!p.unique;
     log('Tetapan diubah', `Setiap ${noun()} sekali sahaja: ${s.unique ? 'HIDUP' : 'MATI'}`);
@@ -605,6 +631,7 @@ async function poll() {
   const oldIds = new Set(state.records.map(r => r.id));
   const added = s.records.filter(r => !oldIds.has(r.id));
   const sameWheel = s.colourCount === state.colourCount && s.unique === state.unique &&
+    JSON.stringify(s.lockedMonths || []) === JSON.stringify(state.lockedMonths || []) &&
     (s.wheelType || 'colour') === (state.wheelType || 'colour');
 
   const apply = () => {
@@ -703,19 +730,21 @@ function renderMode() {
 /* ---------- Roda ---------- */
 function usedHexes() { return new Set(state.records.map(r => r.hex)); }
 
-// The slices on the wheel: the first N months in calendar order, or the chosen
-// number of colours kept in rainbow order.
+// The slices on the wheel: all 12 months (locked ones greyed), the numbers 1..N,
+// or the chosen number of colours kept in rainbow order.
 function activeColours() {
-  if (isMonth()) return MONTHS.slice(0, itemCount());
+  if (isMonth()) return MONTHS;
   if (wheelType() === 'number') return NUMBERS.slice(0, itemCount());
   const chosen = new Set(PRIORITY.slice(0, itemCount()));
   return COLOURS.filter(c => chosen.has(c.name));
 }
 
 function wheelColours() {
-  if (!state.unique && !isDraw()) return activeColours();
+  const locked = lockedMonths();
+  const open = activeColours().filter(c => !locked.has(c.name));
+  if (!state.unique && !isDraw()) return open;
   const used = usedHexes();
-  return activeColours().filter(c => !used.has(c.hex));
+  return open.filter(c => !used.has(c.hex));
 }
 
 function textColour(hex) {
@@ -756,10 +785,12 @@ function drawWheel() {
     return a0;
   };
 
+  const locked = lockedMonths();
   cols.forEach((col, i) => {
-    const taken = !avail.has(col.hex) && col.hex !== lastWinHex;
+    const isLocked = locked.has(col.name);
+    const taken = !isLocked && !avail.has(col.hex) && col.hex !== lastWinHex;
     const a0 = slice(i);
-    ctx.fillStyle = col.hex; ctx.fill();
+    ctx.fillStyle = isLocked ? '#d9d4cb' : col.hex; ctx.fill();
     if (taken) { ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.fill(); }
     ctx.lineWidth = lineW; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.stroke();
 
@@ -767,7 +798,7 @@ function drawWheel() {
     ctx.translate(c, c);
     ctx.rotate(a0 + seg / 2);
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = taken ? '#8a857c' : textColour(col.hex);
+    ctx.fillStyle = taken || isLocked ? '#8a857c' : textColour(col.hex);
     // Two lines: BM name, English below in smaller text
     const enPx = Math.round(fontPx * 0.72);
     const y1 = compact || !enOf(col.name) ? 0 : -enPx * 0.55, y2 = fontPx * 0.6;
@@ -1064,6 +1095,8 @@ function render() {
   const msg = mismatchMessage();
   if (msg && !canEdit()) {
     note.append(`Menunggu admin menyamakan bilangan nama dan bilangan ${noun()}.`);
+  } else if (msg && isMonth()) {
+    note.append(msg + ' Tambah atau buang nama, atau kunci/buka bulan.');
   } else if (msg) {
     note.append(msg + ' ');
     const fix = document.createElement('button');
@@ -1137,6 +1170,7 @@ function updateControls() {
   $('unique').disabled = lock;
   $('colourCount').disabled = lock;
   $('wheelType').disabled = lock;
+  if (isMonth()) renderMonthLocks();
   $('eventBtn').disabled = spinning;
   const left = shufflesLeft();
   $('shuffleNames').disabled = lock || !left || (isDraw() && state.records.length > 0);
@@ -1320,11 +1354,11 @@ $('bulkLoad').onclick = async () => {
   if (state.records.length && !confirm(`Sebahagian nama sudah mendapat ${noun()}. Gantikan senarai nama?`)) return;
   const use = lines.slice(0, MAX);
   // The name list sets the number of slices.
-  if (use.length !== itemCount()) await setColourCount(use.length);
+  if (!isMonth() && use.length !== itemCount()) await setColourCount(use.length);
   $('names').querySelectorAll('input').forEach((inp, i) => { inp.value = use[i] || ''; });
   await saveNames();
   if (!$('nameStatus').classList.contains('error')) {
-    $('nameStatus').textContent = `${use.length} nama dimuat & disimpan. Bilangan ${noun()}: ${use.length}.`;
+    $('nameStatus').textContent = `${use.length} nama dimuat & disimpan. Bilangan ${noun()}: ${itemCount()}.`;
   }
 };
 $('copyWa').onclick = copyWhatsapp;
@@ -1349,11 +1383,60 @@ function renderTypeLabels() {
   $('uniqueLabel').textContent = `Setiap ${w} hanya boleh dimenangi sekali (${w} yang sudah diambil dikeluarkan dari roda)`;
   $('countLabel').textContent = `Bilangan ${w}`;
   $('itemHead').textContent = TYPES[wheelType()];
+  $('countRow').hidden = isMonth();
+  $('monthLocks').hidden = !isMonth();
+  if (isMonth()) renderMonthLocks();
   const sel = $('colourCount');
   if (sel.options.length !== maxItems() - 1) {
     sel.innerHTML = '';
     for (let n = 2; n <= maxItems(); n++) sel.add(new Option(String(n), String(n)));
   }
+}
+
+const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+
+// One toggle per month; pressed = locked (left out of the spin).
+function renderMonthLocks() {
+  const wrap = $('monthLockBtns');
+  if (!wrap.children.length) {
+    MONTHS.forEach(m => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'month-lock';
+      b.style.setProperty('--mc', m.hex);
+      b.innerHTML = LOCK_SVG + '<span></span>';
+      b.querySelector('span').textContent = m.name;
+      b.onclick = () => toggleMonthLock(m.name);
+      wrap.appendChild(b);
+    });
+  }
+  const locked = lockedMonths();
+  const won = new Set(state.records.map(r => r.colour));
+  const lock = spinning || !canEdit();
+  [...wrap.children].forEach((b, i) => {
+    const m = MONTHS[i].name, on = locked.has(m);
+    b.setAttribute('aria-pressed', String(on));
+    b.disabled = lock || (!on && won.has(m));
+    b.title = won.has(m) ? `${m} sudah diambil` : on ? `${m} dikunci: klik untuk buka` : `Klik untuk kunci ${m}`;
+  });
+}
+
+async function toggleMonthLock(month) {
+  const cur = state.lockedMonths || [];
+  const next = cur.includes(month) ? cur.filter(m => m !== month) : [...cur, month];
+  const open = MONTHS.length - next.length;
+  if (open < 2) { alert('Sekurang-kurangnya 2 bulan mesti dibuka.'); return; }
+  // Locking removes a name box: don't drop a name sitting in the last box.
+  const values = [...$('names').querySelectorAll('input')].map(i => cleanName(i.value));
+  const cut = values.slice(open).filter(Boolean);
+  if (cut.length) {
+    alert(`Tidak boleh kunci ${month}: hanya ${open} bulan akan dibuka, tetapi ada nama di kotak ${open + 1} ke atas:\n- ${cut.join('\n- ')}\n\nBuang nama tersebut dahulu.`);
+    return;
+  }
+  lastWinHex = null;
+  try { state = await send('set_locked', { months: next }); }
+  catch (e) { setHint(e.message, true); }
+  render();
 }
 
 $('wheelType').onchange = async e => {
@@ -1364,9 +1447,9 @@ $('wheelType').onchange = async e => {
     back(); return;
   }
   const filled = state.names.filter(Boolean).length;
-  if (filled > LIMITS[type]) {
+  if (filled > limitFor(type)) {
     const w = TYPES[type].toLowerCase();
-    alert(`Roda ${w} hanya ada ${LIMITS[type]} ${w}, tetapi ada ${filled} nama.\n\nKurangkan nama kepada ${LIMITS[type]} atau kurang dahulu.`);
+    alert(`Roda ${w} hanya ada ${limitFor(type)} ${w}, tetapi ada ${filled} nama.\n\nKurangkan nama kepada ${limitFor(type)} atau kurang dahulu.`);
     back(); return;
   }
   lastWinHex = null;

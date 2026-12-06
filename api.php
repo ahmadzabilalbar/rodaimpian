@@ -179,6 +179,7 @@ $state += [
     'log'         => [],
     'colourCount' => 24,
     'wheelType'   => 'colour', // 'colour', 'month' atau 'number'
+    'lockedMonths' => [],      // roda bulan: bulan yang tidak dimasukkan dalam putaran
     'eventMode'   => false,
     'shuffles'    => 0,
 ];
@@ -205,6 +206,7 @@ const WHEEL_TYPES  = ['colour' => 'Warna', 'month' => 'Bulan', 'number' => 'Nomb
 const WHEEL_LIMITS = ['colour' => 24, 'month' => 12, 'number' => 200];
 $noun     = strtolower(WHEEL_TYPES[$state['wheelType']] ?? 'Warna');
 $maxCount = WHEEL_LIMITS[$state['wheelType']] ?? 24;
+const MONTH_NAMES = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
 
 switch ($in['action']) {
     case 'set_type':
@@ -216,7 +218,7 @@ switch ($in['action']) {
             respond(409, ['error' => 'Padam semua rekod dahulu sebelum menukar jenis roda.']);
         }
         $filled = count(array_filter($state['names'], static fn ($n) => $n !== ''));
-        $limit = WHEEL_LIMITS[$type];
+        $limit = $type === 'month' ? 12 - count($state['lockedMonths']) : WHEEL_LIMITS[$type];
         if ($filled > $limit) {
             $w = strtolower(WHEEL_TYPES[$type]);
             respond(422, ['error' => "Roda $w hanya ada $limit $w, tetapi ada $filled nama. Kurangkan nama kepada $limit atau kurang dahulu."]);
@@ -224,6 +226,26 @@ switch ($in['action']) {
         $state['wheelType'] = $type;
         $state['colourCount'] = min($state['colourCount'], $limit);
         logEvent($state, 'Tetapan diubah', 'Jenis roda: ' . WHEEL_TYPES[$type]);
+        break;
+
+    case 'set_locked':
+        $want   = is_array($in['months'] ?? null) ? $in['months'] : [];
+        $locked = array_values(array_filter(MONTH_NAMES, static fn ($m) => in_array($m, $want, true)));
+        $open   = 12 - count($locked);
+        if ($open < 2) {
+            respond(422, ['error' => 'Sekurang-kurangnya 2 bulan mesti dibuka.']);
+        }
+        foreach ($state['records'] as $r) {
+            if (in_array($r['colour'], $locked, true)) {
+                respond(409, ['error' => "{$r['colour']} sudah diambil oleh {$r['name']}: tidak boleh dikunci."]);
+            }
+        }
+        $filled = count(array_filter($state['names'], static fn ($n) => $n !== ''));
+        if ($filled > $open) {
+            respond(422, ['error' => "Ada $filled nama, tetapi hanya $open bulan dibuka. Kurangkan nama dahulu."]);
+        }
+        $state['lockedMonths'] = $locked;
+        logEvent($state, 'Tetapan diubah', 'Bulan dikunci: ' . ($locked ? implode(', ', $locked) : 'tiada'));
         break;
 
     case 'set_event_mode':
@@ -302,6 +324,9 @@ switch ($in['action']) {
         }
         if ($colour === '' || mb_strlen($colour) > 30 || !preg_match('/^#[0-9A-F]{6}$/', $hex)) {
             respond(422, ['error' => "Pilihan $noun tidak sah."]);
+        }
+        if ($state['wheelType'] === 'month' && in_array($colour, $state['lockedMonths'], true)) {
+            respond(409, ['error' => "$colour dikunci dan tidak termasuk dalam putaran."]);
         }
         // Roda nombor: nombor N milik nama ke-N dalam senarai.
         if ($state['wheelType'] === 'number'

@@ -66,6 +66,7 @@ function withDefaults(s) {
     log: [],
     colourCount: 24,
     wheelType: 'colour', // 'colour', 'month' or 'number'
+    lockedMonths: [],    // month wheel: months left out of the spin
     eventMode: false,
     shuffles: 0,
     adminVer: 1,
@@ -174,6 +175,9 @@ const TYPES = { colour: 'Warna', month: 'Bulan', number: 'Nombor' };
 const noun = s => TYPES[s.wheelType in TYPES ? s.wheelType : 'colour'].toLowerCase();
 const LIMITS = { colour: 24, month: 12, number: 200 };
 const maxCount = s => LIMITS[s.wheelType] || 24;
+const MONTH_NAMES = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+// Month wheel: names must equal the months that are not locked.
+const limitFor = (s, type) => (type === 'month' ? 12 - s.lockedMonths.length : LIMITS[type]);
 
 function applyAction(s, input, admin) {
   switch (input.action) {
@@ -182,13 +186,29 @@ function applyAction(s, input, admin) {
       if (type === s.wheelType) break;
       if (s.records.length) throw new HttpError(409, 'Padam semua rekod dahulu sebelum menukar jenis roda.');
       const filled = s.names.filter(Boolean).length;
-      if (filled > LIMITS[type]) {
+      const limit = limitFor(s, type);
+      if (filled > limit) {
         const w = TYPES[type].toLowerCase();
-        throw new HttpError(422, `Roda ${w} hanya ada ${LIMITS[type]} ${w}, tetapi ada ${filled} nama. Kurangkan nama kepada ${LIMITS[type]} atau kurang dahulu.`);
+        throw new HttpError(422, `Roda ${w} hanya ada ${limit} ${w}, tetapi ada ${filled} nama. Kurangkan nama kepada ${limit} atau kurang dahulu.`);
       }
       s.wheelType = type;
       s.colourCount = Math.min(s.colourCount, maxCount(s));
       logEvent(s, 'Tetapan diubah', `Jenis roda: ${TYPES[type]}`);
+      break;
+    }
+
+    case 'set_locked': {
+      const want = new Set(Array.isArray(input.months) ? input.months : []);
+      const locked = MONTH_NAMES.filter(m => want.has(m));
+      if (12 - locked.length < 2) throw new HttpError(422, 'Sekurang-kurangnya 2 bulan mesti dibuka.');
+      const won = s.records.find(r => locked.includes(r.colour));
+      if (won) throw new HttpError(409, `${won.colour} sudah diambil oleh ${won.name}: tidak boleh dikunci.`);
+      const filled = s.names.filter(Boolean).length;
+      if (filled > 12 - locked.length) {
+        throw new HttpError(422, `Ada ${filled} nama, tetapi hanya ${12 - locked.length} bulan dibuka. Kurangkan nama dahulu.`);
+      }
+      s.lockedMonths = locked;
+      logEvent(s, 'Tetapan diubah', `Bulan dikunci: ${locked.join(', ') || 'tiada'}`);
       break;
     }
 
@@ -263,6 +283,9 @@ function applyAction(s, input, admin) {
       const hex = String(input.hex ?? '').trim().toUpperCase();
       if (!name || !s.names.includes(name)) throw new HttpError(422, 'Nama itu tiada dalam senarai.');
       if (!colour || colour.length > 30 || !/^#[0-9A-F]{6}$/.test(hex)) throw new HttpError(422, `Pilihan ${noun(s)} tidak sah.`);
+      if (s.wheelType === 'month' && s.lockedMonths.includes(colour)) {
+        throw new HttpError(409, `${colour} dikunci dan tidak termasuk dalam putaran.`);
+      }
       // Number wheel: number N belongs to the N-th name in the list.
       if (s.wheelType === 'number' && colour !== String(s.names.indexOf(name) + 1)) {
         throw new HttpError(422, `Nombor ${colour} bukan milik ${name}.`);
