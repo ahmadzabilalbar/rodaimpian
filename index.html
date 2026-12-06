@@ -377,20 +377,20 @@ const COLOURS = [
   { name: 'Putih',          en: 'White',      hex: '#FFFFFF' },
 ];
 
-// Month wheel: BM month names (DBP), each slice with its own colour.
+// Month wheel: BM month names only (no English), each slice with its own colour.
 const MONTHS = [
-  { name: 'Januari',   en: 'January',   hex: '#E53935' },
-  { name: 'Februari',  en: 'February',  hex: '#EC407A' },
-  { name: 'Mac',       en: 'March',     hex: '#AB47BC' },
-  { name: 'April',     en: 'April',     hex: '#5E35B1' },
-  { name: 'Mei',       en: 'May',       hex: '#3949AB' },
-  { name: 'Jun',       en: 'June',      hex: '#1E88E5' },
-  { name: 'Julai',     en: 'July',      hex: '#00ACC1' },
-  { name: 'Ogos',      en: 'August',    hex: '#00897B' },
-  { name: 'September', en: 'September', hex: '#43A047' },
-  { name: 'Oktober',   en: 'October',   hex: '#C0CA33' },
-  { name: 'November',  en: 'November',  hex: '#FDD835' },
-  { name: 'Disember',  en: 'December',  hex: '#FB8C00' },
+  { name: 'Januari',   hex: '#E53935' },
+  { name: 'Februari',  hex: '#EC407A' },
+  { name: 'Mac',       hex: '#AB47BC' },
+  { name: 'April',     hex: '#5E35B1' },
+  { name: 'Mei',       hex: '#3949AB' },
+  { name: 'Jun',       hex: '#1E88E5' },
+  { name: 'Julai',     hex: '#00ACC1' },
+  { name: 'Ogos',      hex: '#00897B' },
+  { name: 'September', hex: '#43A047' },
+  { name: 'Oktober',   hex: '#C0CA33' },
+  { name: 'November',  hex: '#FDD835' },
+  { name: 'Disember',  hex: '#FB8C00' },
 ];
 
 // "Jingga (Orange)", "Mac (March)"; records store the BM name, English is looked up by name.
@@ -820,7 +820,8 @@ function showResult(name, col) {
   const en = document.createElement('div');
   en.textContent = enOf(col.name);
   en.style.cssText = 'font-size: 18px; font-weight: 500; opacity: .85; text-align: center;';
-  sw.append(bm, en);
+  sw.append(bm);
+  if (en.textContent) sw.append(en);
   $('resultText').textContent = `${name} mendapat ${noun()} ${dual(col.name)}`;
   $('result').showModal();
 }
