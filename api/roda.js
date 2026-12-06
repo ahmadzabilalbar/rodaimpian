@@ -65,6 +65,7 @@ function withDefaults(s) {
     unique: true,
     log: [],
     colourCount: 24,
+    wheelType: 'colour', // 'colour' or 'month'
     eventMode: false,
     shuffles: 0,
     adminVer: 1,
@@ -169,8 +170,25 @@ async function login(req, input) {
 /* ---------- Actions (same rules as api.php) ---------- */
 const cleanName = n => String(n ?? '').slice(0, MAX_NAME_LEN).replace(/\s+/g, ' ').trim();
 
+const noun = s => (s.wheelType === 'month' ? 'bulan' : 'warna');
+const maxCount = s => (s.wheelType === 'month' ? 12 : 24);
+
 function applyAction(s, input, admin) {
   switch (input.action) {
+    case 'set_type': {
+      const type = input.type === 'month' ? 'month' : 'colour';
+      if (type === s.wheelType) break;
+      if (s.records.length) throw new HttpError(409, 'Padam semua rekod dahulu sebelum menukar jenis roda.');
+      const filled = s.names.filter(Boolean).length;
+      if (type === 'month' && filled > 12) {
+        throw new HttpError(422, `Roda bulan hanya ada 12 bulan, tetapi ada ${filled} nama. Kurangkan nama kepada 12 atau kurang dahulu.`);
+      }
+      s.wheelType = type;
+      s.colourCount = Math.min(s.colourCount, maxCount(s));
+      logEvent(s, 'Tetapan diubah', `Jenis roda: ${type === 'month' ? 'Bulan' : 'Warna'}`);
+      break;
+    }
+
     case 'set_event_mode': {
       const on = !!input.on;
       s.eventMode = on;
@@ -221,14 +239,15 @@ function applyAction(s, input, admin) {
 
     case 'set_unique':
       s.unique = input.unique === undefined ? true : !!input.unique;
-      logEvent(s, 'Tetapan diubah', `Setiap warna sekali sahaja: ${s.unique ? 'HIDUP' : 'MATI'}`);
+      logEvent(s, 'Tetapan diubah', `Setiap ${noun(s)} sekali sahaja: ${s.unique ? 'HIDUP' : 'MATI'}`);
       break;
 
     case 'set_count': {
       const count = parseInt(input.count ?? 24, 10);
-      if (!(count >= 2 && count <= 24)) throw new HttpError(422, 'Bilangan warna mesti antara 2 dan 24.');
+      const max = maxCount(s);
+      if (!(count >= 2 && count <= max)) throw new HttpError(422, `Bilangan ${noun(s)} mesti antara 2 dan ${max}.`);
       s.colourCount = count;
-      logEvent(s, 'Tetapan diubah', `Bilangan warna: ${count}`);
+      logEvent(s, 'Tetapan diubah', `Bilangan ${noun(s)}: ${count}`);
       break;
     }
 
@@ -237,10 +256,10 @@ function applyAction(s, input, admin) {
       const colour = String(input.colour ?? '').trim();
       const hex = String(input.hex ?? '').trim().toUpperCase();
       if (!name || !s.names.includes(name)) throw new HttpError(422, 'Nama itu tiada dalam senarai.');
-      if (!colour || colour.length > 30 || !/^#[0-9A-F]{6}$/.test(hex)) throw new HttpError(422, 'Warna tidak sah.');
+      if (!colour || colour.length > 30 || !/^#[0-9A-F]{6}$/.test(hex)) throw new HttpError(422, `Pilihan ${noun(s)} tidak sah.`);
       for (const r of s.records) {
-        if (r.name === name) throw new HttpError(409, `${name} sudah mendapat warna (${r.colour}).`);
-        if (s.unique && r.hex === hex) throw new HttpError(409, `Warna ${colour} sudah diambil oleh ${r.name}.`);
+        if (r.name === name) throw new HttpError(409, `${name} sudah mendapat ${noun(s)} (${r.colour}).`);
+        if (s.unique && r.hex === hex) throw new HttpError(409, `${colour} sudah diambil oleh ${r.name}.`);
       }
       s.records.push({ id: crypto.randomBytes(6).toString('hex'), name, colour, hex, at: nowMY() });
       logEvent(s, 'Putaran', `${name} mendapat ${colour} (${hex})${admin ? ' [admin]' : ''}`);
@@ -250,7 +269,7 @@ function applyAction(s, input, admin) {
     case 'delete_record': {
       const id = String(input.id ?? '');
       const r = s.records.find(x => x.id === id);
-      if (r) logEvent(s, 'Batal', `Warna ${r.colour} milik ${r.name} dibuang`);
+      if (r) logEvent(s, 'Batal', `${r.colour} milik ${r.name} dibuang`);
       s.records = s.records.filter(x => x.id !== id);
       break;
     }

@@ -178,6 +178,7 @@ $state += [
     'unique'      => true,
     'log'         => [],
     'colourCount' => 24,
+    'wheelType'   => 'colour', // 'colour' atau 'month'
     'eventMode'   => false,
     'shuffles'    => 0,
 ];
@@ -200,7 +201,29 @@ if (!$isAdmin && ($state['eventMode'] || $in['action'] === 'set_event_mode')) {
     respond(403, ['error' => 'Hanya admin dibenarkan membuat perubahan semasa mod acara.']);
 }
 
+$noun     = $state['wheelType'] === 'month' ? 'bulan' : 'warna';
+$maxCount = $state['wheelType'] === 'month' ? 12 : 24;
+
 switch ($in['action']) {
+    case 'set_type':
+        $type = ($in['type'] ?? '') === 'month' ? 'month' : 'colour';
+        if ($type === $state['wheelType']) {
+            break;
+        }
+        if ($state['records']) {
+            respond(409, ['error' => 'Padam semua rekod dahulu sebelum menukar jenis roda.']);
+        }
+        $filled = count(array_filter($state['names'], static fn ($n) => $n !== ''));
+        if ($type === 'month' && $filled > 12) {
+            respond(422, ['error' => "Roda bulan hanya ada 12 bulan, tetapi ada $filled nama. Kurangkan nama kepada 12 atau kurang dahulu."]);
+        }
+        $state['wheelType'] = $type;
+        if ($type === 'month') {
+            $state['colourCount'] = min($state['colourCount'], 12);
+        }
+        logEvent($state, 'Tetapan diubah', 'Jenis roda: ' . ($type === 'month' ? 'Bulan' : 'Warna'));
+        break;
+
     case 'set_event_mode':
         $on = (bool) ($in['on'] ?? false);
         $state['eventMode'] = $on;
@@ -252,16 +275,16 @@ switch ($in['action']) {
 
     case 'set_unique':
         $state['unique'] = (bool) ($in['unique'] ?? true);
-        logEvent($state, 'Tetapan diubah', 'Setiap warna sekali sahaja: ' . ($state['unique'] ? 'HIDUP' : 'MATI'));
+        logEvent($state, 'Tetapan diubah', "Setiap $noun sekali sahaja: " . ($state['unique'] ? 'HIDUP' : 'MATI'));
         break;
 
     case 'set_count':
         $count = (int) ($in['count'] ?? 24);
-        if ($count < 2 || $count > 24) {
-            respond(422, ['error' => 'Bilangan warna mesti antara 2 dan 24.']);
+        if ($count < 2 || $count > $maxCount) {
+            respond(422, ['error' => "Bilangan $noun mesti antara 2 dan $maxCount."]);
         }
         $state['colourCount'] = $count;
-        logEvent($state, 'Tetapan diubah', "Bilangan warna: $count");
+        logEvent($state, 'Tetapan diubah', "Bilangan $noun: $count");
         break;
 
     case 'add_record':
@@ -273,14 +296,14 @@ switch ($in['action']) {
             respond(422, ['error' => 'Nama itu tiada dalam senarai.']);
         }
         if ($colour === '' || mb_strlen($colour) > 30 || !preg_match('/^#[0-9A-F]{6}$/', $hex)) {
-            respond(422, ['error' => 'Warna tidak sah.']);
+            respond(422, ['error' => "Pilihan $noun tidak sah."]);
         }
         foreach ($state['records'] as $r) {
             if ($r['name'] === $name) {
-                respond(409, ['error' => "$name sudah mendapat warna ({$r['colour']})."]);
+                respond(409, ['error' => "$name sudah mendapat $noun ({$r['colour']})."]);
             }
             if ($state['unique'] && $r['hex'] === $hex) {
-                respond(409, ['error' => "Warna $colour sudah diambil oleh {$r['name']}."]);
+                respond(409, ['error' => "$colour sudah diambil oleh {$r['name']}."]);
             }
         }
         $state['records'][] = [
@@ -297,7 +320,7 @@ switch ($in['action']) {
         $id = (string) ($in['id'] ?? '');
         foreach ($state['records'] as $r) {
             if ($r['id'] === $id) {
-                logEvent($state, 'Batal', "Warna {$r['colour']} milik {$r['name']} dibuang");
+                logEvent($state, 'Batal', "{$r['colour']} milik {$r['name']} dibuang");
             }
         }
         $state['records'] = array_values(array_filter(
