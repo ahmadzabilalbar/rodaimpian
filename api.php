@@ -259,6 +259,9 @@ switch ($in['action']) {
         break;
 
     case 'shuffle':
+        if ($state['wheelType'] === 'number' && $state['records']) {
+            respond(409, ['error' => 'Nombor sudah dicabut: padam rekod dahulu sebelum merawak nama.']);
+        }
         if ($state['shuffles'] >= MAX_SHUFFLES) {
             respond(409, ['error' => 'Susunan nama sudah dirawak ' . MAX_SHUFFLES . ' kali (had maksimum).']);
         }
@@ -299,6 +302,11 @@ switch ($in['action']) {
         }
         if ($colour === '' || mb_strlen($colour) > 30 || !preg_match('/^#[0-9A-F]{6}$/', $hex)) {
             respond(422, ['error' => "Pilihan $noun tidak sah."]);
+        }
+        // Roda nombor: nombor N milik nama ke-N dalam senarai.
+        if ($state['wheelType'] === 'number'
+            && $colour !== (string) (array_search($name, $state['names'], true) + 1)) {
+            respond(422, ['error' => "Nombor $colour bukan milik $name."]);
         }
         foreach ($state['records'] as $r) {
             if ($r['name'] === $name) {

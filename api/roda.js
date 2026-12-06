@@ -225,6 +225,9 @@ function applyAction(s, input, admin) {
     }
 
     case 'shuffle': {
+      if (s.wheelType === 'number' && s.records.length) {
+        throw new HttpError(409, 'Nombor sudah dicabut: padam rekod dahulu sebelum merawak nama.');
+      }
       if (s.shuffles >= MAX_SHUFFLES) {
         throw new HttpError(409, `Susunan nama sudah dirawak ${MAX_SHUFFLES} kali (had maksimum).`);
       }
@@ -260,6 +263,10 @@ function applyAction(s, input, admin) {
       const hex = String(input.hex ?? '').trim().toUpperCase();
       if (!name || !s.names.includes(name)) throw new HttpError(422, 'Nama itu tiada dalam senarai.');
       if (!colour || colour.length > 30 || !/^#[0-9A-F]{6}$/.test(hex)) throw new HttpError(422, `Pilihan ${noun(s)} tidak sah.`);
+      // Number wheel: number N belongs to the N-th name in the list.
+      if (s.wheelType === 'number' && colour !== String(s.names.indexOf(name) + 1)) {
+        throw new HttpError(422, `Nombor ${colour} bukan milik ${name}.`);
+      }
       for (const r of s.records) {
         if (r.name === name) throw new HttpError(409, `${name} sudah mendapat ${noun(s)} (${r.colour}).`);
         if (s.unique && r.hex === hex) throw new HttpError(409, `${colour} sudah diambil oleh ${r.name}.`);

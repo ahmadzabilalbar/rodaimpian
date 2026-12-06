@@ -242,7 +242,7 @@
     <p id="viewerNote" class="viewer-note" hidden>
       Mod acara: hanya admin boleh memutar roda. Keputusan dipaparkan di sini secara langsung.
     </p>
-    <div class="turn">
+    <div class="turn" id="turnRow">
       <label for="who">Giliran</label>
       <select id="who"></select>
     </div>
@@ -264,7 +264,7 @@
       </select>
     </div>
 
-    <label class="check">
+    <label class="check" id="uniqueRow">
       <input type="checkbox" id="unique" checked>
       <span id="uniqueLabel">Setiap warna hanya boleh dimenangi sekali (warna yang sudah diambil dikeluarkan dari roda)</span>
     </label>
@@ -438,6 +438,8 @@ const dual = name => (enOf(name) ? `${name} (${enOf(name)})` : name);
 const TYPES = { colour: 'Warna', month: 'Bulan', number: 'Nombor' };
 const wheelType = () => (state.wheelType in TYPES ? state.wheelType : 'colour');
 const isMonth = () => wheelType() === 'month';
+// Number wheel is a draw: number N belongs to the N-th name, and the wheel picks the person.
+const isDraw = () => wheelType() === 'number';
 const noun = () => TYPES[wheelType()].toLowerCase();
 const LIMITS = { colour: COLOURS.length, month: MONTHS.length, number: NUMBERS.length };
 const maxItems = () => LIMITS[wheelType()];
@@ -620,7 +622,7 @@ async function poll() {
       lastWinHex = null;
       drawWheel();
       updateControls();
-      setHint(`Memutar untuk ${rec.name}…`);
+      setHint(isDraw() ? 'Mencabut nombor…' : `Memutar untuk ${rec.name}…`);
       animateTo(k, cols.length, () => {
         spinning = false;
         lastWinHex = rec.hex;
@@ -711,7 +713,7 @@ function activeColours() {
 }
 
 function wheelColours() {
-  if (!state.unique) return activeColours();
+  if (!state.unique && !isDraw()) return activeColours();
   const used = usedHexes();
   return activeColours().filter(c => !used.has(c.hex));
 }
@@ -821,21 +823,25 @@ function animateTo(k, n, done) {
 function spin() {
   if (spinning) return;
   if (!canEdit()) { setHint('Mod acara: hanya admin boleh memutar roda.', true); return; }
-  const who = $('who').value;
   const cols = activeColours();
   const avail = new Set(wheelColours().map(c => c.hex));
   const availIdx = cols.map((col, i) => i).filter(i => avail.has(cols[i].hex));
   if (mismatchMessage()) { alertIfMismatch(); return; }
-  if (!who) { setHint(pendingNames().length ? 'Pilih nama dahulu.' : `Semua orang sudah mendapat ${noun()}. Padam rekod untuk mula semula.`, true); return; }
-  if (!availIdx.length) { setHint(`Tiada ${noun()} lagi di roda.`, true); return; }
+  if (isDraw()) {
+    if (!availIdx.length) { setHint('Semua nombor sudah dicabut. Padam rekod untuk mula semula.', true); return; }
+  } else {
+    if (!$('who').value) { setHint(pendingNames().length ? 'Pilih nama dahulu.' : `Semua orang sudah mendapat ${noun()}. Padam rekod untuk mula semula.`, true); return; }
+    if (!availIdx.length) { setHint(`Tiada ${noun()} lagi di roda.`, true); return; }
+  }
+
+  const k = availIdx[randomInt(availIdx.length)];
+  const who = isDraw() ? state.names[k] : $('who').value; // draw: the slice decides the person
 
   spinning = true;
   lastWinHex = null;
   drawWheel();
   updateControls();
-  setHint(`Memutar untuk ${who}…`);
-
-  const k = availIdx[randomInt(availIdx.length)];
+  setHint(isDraw() ? 'Mencabut nombor…' : `Memutar untuk ${who}…`);
   animateTo(k, cols.length, () => finishSpin(who, cols[k]));
 }
 
@@ -860,11 +866,13 @@ function showResult(name, col) {
   const bm = document.createElement('div');
   bm.textContent = col.name;
   const en = document.createElement('div');
-  en.textContent = enOf(col.name);
+  en.textContent = isDraw() ? name : enOf(col.name);
   en.style.cssText = 'font-size: 18px; font-weight: 500; opacity: .85; text-align: center;';
   sw.append(bm);
   if (en.textContent) sw.append(en);
-  $('resultText').textContent = `${name} mendapat ${noun()} ${dual(col.name)}`;
+  $('resultText').textContent = isDraw()
+    ? `Nombor ${col.name}: ${name}`
+    : `${name} mendapat ${noun()} ${dual(col.name)}`;
   $('result').showModal();
 }
 
@@ -1001,6 +1009,10 @@ async function shuffleNames() {
     alert('Ada perubahan nama yang belum disimpan. Klik "Simpan nama" dahulu.');
     return;
   }
+  if (isDraw() && state.records.length) {
+    alert('Nombor sudah dicabut. Padam rekod dahulu sebelum merawak nama.');
+    return;
+  }
   const left = shufflesLeft();
   if (!left) { alert(`Susunan nama hanya boleh dirawak ${MAX_SHUFFLES} kali.`); return; }
   if (!confirm(`Rawakkan susunan nama? Baki: ${left} kali (selepas ini tinggal ${left - 1}).`)) return;
@@ -1017,9 +1029,9 @@ async function shuffleNames() {
   }
 }
 
-// Highlight the name box of whoever is selected in Giliran.
+// Highlight the name box of whoever is selected in Giliran (draw: the person drawn last).
 function markCurrentTurn() {
-  const who = $('who').value;
+  const who = isDraw() ? (state.records.at(-1) || {}).name : $('who').value;
   $('names').querySelectorAll('.name-row').forEach((row, i) => {
     const on = !!who && state.names[i] === who;
     row.classList.toggle('current', on);
@@ -1061,6 +1073,10 @@ function render() {
     fix.onclick = removeEmptyBoxes;
     note.append(fix);
   }
+
+  // Draw mode has no turn order and every number is drawn once.
+  $('turnRow').hidden = isDraw();
+  $('uniqueRow').hidden = isDraw();
 
   // Giliran: hanya nama yang belum mendapat warna
   const sel = $('who');
@@ -1109,7 +1125,7 @@ function render() {
 function updateControls() {
   const edit = canEdit();
   const lock = spinning || !edit;
-  const can = !lock && !!$('who').value && wheelColours().length > 0 && !mismatchMessage();
+  const can = !lock && (isDraw() || !!$('who').value) && wheelColours().length > 0 && !mismatchMessage();
   canvas.classList.toggle('disabled', !can);
   canvas.setAttribute('aria-disabled', String(!can));
   $('who').disabled = lock;
@@ -1123,7 +1139,7 @@ function updateControls() {
   $('wheelType').disabled = lock;
   $('eventBtn').disabled = spinning;
   const left = shufflesLeft();
-  $('shuffleNames').disabled = lock || !left;
+  $('shuffleNames').disabled = lock || !left || (isDraw() && state.records.length > 0);
   $('shuffleNames').title = `Rawakkan susunan nama (baki ${left} kali)`;
   $('shuffleNames').setAttribute('aria-label', $('shuffleNames').title);
   $('shuffleLeft').textContent = `${left}/${MAX_SHUFFLES}`;
@@ -1132,7 +1148,10 @@ function updateControls() {
 
 async function removeRecord(r) {
   if (spinning) return;
-  if (!confirm(`Buang ${noun()} ${r.colour} milik ${r.name}? Beliau boleh memutar semula.`)) return;
+  const q = isDraw()
+    ? `Batalkan cabutan nombor ${r.colour} (${r.name})? Nombor ini boleh dicabut semula.`
+    : `Buang ${noun()} ${r.colour} milik ${r.name}? Beliau boleh memutar semula.`;
+  if (!confirm(q)) return;
   try { state = await send('delete_record', { id: r.id }); render(); }
   catch (e) { setHint(e.message, true); }
 }
@@ -1149,12 +1168,19 @@ function whatsappText() {
     const en = enOf(r.colour);
     const colour = en ? `*${r.colour}* / ${en}` : `*${r.colour}*`;
     const when = oneDay ? '' : ` (${fmtDate(r.at)})`; // no time in the copy; date only if spins span days
-    lines.push(`${i + 1}. ${r.name} - ${colour}${when}`);
+    lines.push(isDraw()
+      ? `${i + 1}. *No. ${r.colour}* - ${r.name}${when}`
+      : `${i + 1}. ${r.name} - ${colour}${when}`);
   });
   const pending = pendingNames();
   if (pending.length) {
-    lines.push('', `*Belum mendapat ${noun()} (${pending.length}):*`);
-    pending.forEach(n => lines.push(`- ${n}`));
+    if (isDraw()) {
+      lines.push('', `*Belum dicabut (${pending.length}):*`);
+      pending.forEach(n => lines.push(`- No. ${state.names.indexOf(n) + 1} ${n}`));
+    } else {
+      lines.push('', `*Belum mendapat ${noun()} (${pending.length}):*`);
+      pending.forEach(n => lines.push(`- ${n}`));
+    }
   }
   return lines.join('\n');
 }
