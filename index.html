@@ -274,12 +274,21 @@
     <section class="panel" aria-label="Nama">
       <h2>Nama <span class="count" id="nameCount"></span></h2>
       <div class="names" id="names"></div>
-      <div class="row edit-only">
-        <button id="saveNames">Simpan nama</button>
-        <button class="ghost icon-btn" id="shuffleNames" title="Rawakkan susunan nama" aria-label="Rawakkan susunan nama">
+      <div class="row">
+        <button id="saveNames" class="edit-only">Simpan nama</button>
+        <button class="ghost icon-btn edit-only" id="shuffleNames" title="Rawakkan susunan nama" aria-label="Rawakkan susunan nama">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>
         </button>
-        <span id="shuffleLeft" class="status" title="Baki rawak"></span>
+        <span id="shuffleLeft" class="status edit-only" title="Baki rawak"></span>
+        <button class="ghost icon-btn" id="copyNames" title="Salin senarai nama (teks, satu nama setiap baris)" aria-label="Salin senarai nama">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        </button>
+        <button class="ghost icon-btn edit-only" id="importNames" title="Import senarai nama dari teks" aria-label="Import senarai nama dari teks">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        </button>
+        <button class="danger icon-btn edit-only" id="clearNames" title="Kosongkan semua nama" aria-label="Kosongkan semua nama">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20H9L4 15a2 2 0 0 1 0-2.8l9-9a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.8L13 19M9 10l6 6"/></svg>
+        </button>
         <span id="nameStatus" class="status"></span>
       </div>
 
@@ -1061,6 +1070,8 @@ function updateControls() {
   $('who').disabled = lock;
   $('saveNames').disabled = lock;
   $('bulkLoad').disabled = lock;
+  $('importNames').disabled = lock;
+  $('clearNames').disabled = lock || !state.names.some(Boolean);
   $('resetAll').disabled = lock || !state.records.length;
   $('unique').disabled = lock;
   $('colourCount').disabled = lock;
@@ -1145,7 +1156,43 @@ canvas.addEventListener('keydown', e => {
 $('saveNames').onclick = () => saveNames();
 $('who').addEventListener('change', markCurrentTurn);
 
-const bulkLines = () => $('bulkText').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+// One name per line; leading numbering or bullets ("1. ", "2) ", "- ", "• ") are ignored.
+const bulkLines = () => $('bulkText').value.split(/\r?\n/)
+  .map(s => cleanName(s.replace(/^\s*(\d+\s*[.)]|[-*•])\s*/, '')))
+  .filter(Boolean);
+
+// Export: the names as shown, one per line.
+async function copyNames() {
+  const btn = $('copyNames');
+  const names = [...$('names').querySelectorAll('input')].map(i => cleanName(i.value)).filter(Boolean);
+  if (!names.length) { $('nameStatus').textContent = 'Tiada nama untuk disalin.'; return; }
+  const ok = await copyToClipboard(names.join('\n'));
+  const original = btn.dataset.icon || (btn.dataset.icon = btn.innerHTML);
+  btn.innerHTML = ok
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>'
+    : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
+  $('nameStatus').classList.toggle('error', !ok);
+  $('nameStatus').textContent = ok ? `${names.length} nama disalin.` : 'Gagal menyalin.';
+  setTimeout(() => { btn.innerHTML = original; }, 2000);
+}
+
+// Import: open the paste box, filled from the clipboard when the browser allows it.
+async function importNames() {
+  const bulk = $('bulk');
+  bulk.dataset.importing = '1'; // stop the toggle handler pre-filling the current names
+  bulk.open = true;
+  let text = '';
+  try { text = await navigator.clipboard.readText(); } catch (e) {}
+  if (text.trim()) {
+    $('bulkText').value = text;
+  } else {
+    $('bulkText').value = '';
+    $('bulkText').placeholder = 'Tampal senarai nama di sini, satu nama setiap baris';
+  }
+  updateBulkInfo();
+  bulk.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  $('bulkText').focus();
+}
 function updateBulkInfo() {
   const lines = bulkLines();
   const n = lines.length;
@@ -1156,7 +1203,29 @@ function updateBulkInfo() {
   info.textContent = msg;
   info.classList.toggle('error', n > MAX || dups.length > 0);
 }
+// Reset: empty every name box. Records point at names, so they must be cleared first.
+async function clearNames() {
+  if (state.records.length) {
+    alert(`Ada ${state.records.length} rekod. Padam semua rekod dahulu sebelum mengosongkan nama.`);
+    return;
+  }
+  if (!confirm('Kosongkan SEMUA nama?')) return;
+  const status = $('nameStatus');
+  status.classList.remove('error');
+  try {
+    state = await send('save_names', { names: [] });
+    $('bulkText').value = '';
+    renderNameInputs();
+    render();
+    status.textContent = 'Semua nama dikosongkan.';
+  } catch (e) {
+    status.textContent = e.message;
+    status.classList.add('error');
+  }
+}
+
 $('bulk').addEventListener('toggle', () => {
+  if ($('bulk').dataset.importing) { delete $('bulk').dataset.importing; updateBulkInfo(); return; }
   if ($('bulk').open && !$('bulkText').value.trim()) {
     $('bulkText').value = state.names.filter(Boolean).join('\n');
   }
@@ -1187,6 +1256,9 @@ $('bulkLoad').onclick = async () => {
   }
 };
 $('copyWa').onclick = copyWhatsapp;
+$('copyNames').onclick = copyNames;
+$('importNames').onclick = importNames;
+$('clearNames').onclick = clearNames;
 $('adminBtn').onclick = openLogin;
 $('loginCancel').onclick = () => $('loginDlg').close();
 $('loginForm').addEventListener('submit', login);
