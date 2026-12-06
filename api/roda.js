@@ -10,7 +10,7 @@
 
 const crypto = require('crypto');
 
-const MAX_NAMES = 24;
+const MAX_NAMES = 200; // the number wheel goes up to 200
 const MAX_NAME_LEN = 60;
 const MAX_SHUFFLES = 3;
 const MAX_LOG = 1000;
@@ -65,7 +65,7 @@ function withDefaults(s) {
     unique: true,
     log: [],
     colourCount: 24,
-    wheelType: 'colour', // 'colour' or 'month'
+    wheelType: 'colour', // 'colour', 'month' or 'number'
     eventMode: false,
     shuffles: 0,
     adminVer: 1,
@@ -170,22 +170,25 @@ async function login(req, input) {
 /* ---------- Actions (same rules as api.php) ---------- */
 const cleanName = n => String(n ?? '').slice(0, MAX_NAME_LEN).replace(/\s+/g, ' ').trim();
 
-const noun = s => (s.wheelType === 'month' ? 'bulan' : 'warna');
-const maxCount = s => (s.wheelType === 'month' ? 12 : 24);
+const TYPES = { colour: 'Warna', month: 'Bulan', number: 'Nombor' };
+const noun = s => TYPES[s.wheelType in TYPES ? s.wheelType : 'colour'].toLowerCase();
+const LIMITS = { colour: 24, month: 12, number: 200 };
+const maxCount = s => LIMITS[s.wheelType] || 24;
 
 function applyAction(s, input, admin) {
   switch (input.action) {
     case 'set_type': {
-      const type = input.type === 'month' ? 'month' : 'colour';
+      const type = input.type in TYPES ? input.type : 'colour';
       if (type === s.wheelType) break;
       if (s.records.length) throw new HttpError(409, 'Padam semua rekod dahulu sebelum menukar jenis roda.');
       const filled = s.names.filter(Boolean).length;
-      if (type === 'month' && filled > 12) {
-        throw new HttpError(422, `Roda bulan hanya ada 12 bulan, tetapi ada ${filled} nama. Kurangkan nama kepada 12 atau kurang dahulu.`);
+      if (filled > LIMITS[type]) {
+        const w = TYPES[type].toLowerCase();
+        throw new HttpError(422, `Roda ${w} hanya ada ${LIMITS[type]} ${w}, tetapi ada ${filled} nama. Kurangkan nama kepada ${LIMITS[type]} atau kurang dahulu.`);
       }
       s.wheelType = type;
       s.colourCount = Math.min(s.colourCount, maxCount(s));
-      logEvent(s, 'Tetapan diubah', `Jenis roda: ${type === 'month' ? 'Bulan' : 'Warna'}`);
+      logEvent(s, 'Tetapan diubah', `Jenis roda: ${TYPES[type]}`);
       break;
     }
 

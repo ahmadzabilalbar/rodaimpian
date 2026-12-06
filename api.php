@@ -5,7 +5,7 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 date_default_timezone_set('Asia/Kuala_Lumpur');
 
-const MAX_NAMES = 24;
+const MAX_NAMES = 200; // roda nombor sehingga 200
 const MAX_NAME_LEN = 60;
 const DATA_DIR   = __DIR__ . '/data';
 const DATA_FILE  = DATA_DIR . '/records.json';
@@ -178,7 +178,7 @@ $state += [
     'unique'      => true,
     'log'         => [],
     'colourCount' => 24,
-    'wheelType'   => 'colour', // 'colour' atau 'month'
+    'wheelType'   => 'colour', // 'colour', 'month' atau 'number'
     'eventMode'   => false,
     'shuffles'    => 0,
 ];
@@ -201,12 +201,14 @@ if (!$isAdmin && ($state['eventMode'] || $in['action'] === 'set_event_mode')) {
     respond(403, ['error' => 'Hanya admin dibenarkan membuat perubahan semasa mod acara.']);
 }
 
-$noun     = $state['wheelType'] === 'month' ? 'bulan' : 'warna';
-$maxCount = $state['wheelType'] === 'month' ? 12 : 24;
+const WHEEL_TYPES  = ['colour' => 'Warna', 'month' => 'Bulan', 'number' => 'Nombor'];
+const WHEEL_LIMITS = ['colour' => 24, 'month' => 12, 'number' => 200];
+$noun     = strtolower(WHEEL_TYPES[$state['wheelType']] ?? 'Warna');
+$maxCount = WHEEL_LIMITS[$state['wheelType']] ?? 24;
 
 switch ($in['action']) {
     case 'set_type':
-        $type = ($in['type'] ?? '') === 'month' ? 'month' : 'colour';
+        $type = isset(WHEEL_TYPES[$in['type'] ?? '']) ? $in['type'] : 'colour';
         if ($type === $state['wheelType']) {
             break;
         }
@@ -214,14 +216,14 @@ switch ($in['action']) {
             respond(409, ['error' => 'Padam semua rekod dahulu sebelum menukar jenis roda.']);
         }
         $filled = count(array_filter($state['names'], static fn ($n) => $n !== ''));
-        if ($type === 'month' && $filled > 12) {
-            respond(422, ['error' => "Roda bulan hanya ada 12 bulan, tetapi ada $filled nama. Kurangkan nama kepada 12 atau kurang dahulu."]);
+        $limit = WHEEL_LIMITS[$type];
+        if ($filled > $limit) {
+            $w = strtolower(WHEEL_TYPES[$type]);
+            respond(422, ['error' => "Roda $w hanya ada $limit $w, tetapi ada $filled nama. Kurangkan nama kepada $limit atau kurang dahulu."]);
         }
         $state['wheelType'] = $type;
-        if ($type === 'month') {
-            $state['colourCount'] = min($state['colourCount'], 12);
-        }
-        logEvent($state, 'Tetapan diubah', 'Jenis roda: ' . ($type === 'month' ? 'Bulan' : 'Warna'));
+        $state['colourCount'] = min($state['colourCount'], $limit);
+        logEvent($state, 'Tetapan diubah', 'Jenis roda: ' . WHEEL_TYPES[$type]);
         break;
 
     case 'set_event_mode':

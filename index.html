@@ -108,6 +108,7 @@
     /* Number down the left column first, then the right (--rows is set from the box count). */
     grid-auto-flow: column; grid-template-rows: repeat(var(--rows, 12), auto);
   }
+  .names.many { max-height: 70vh; overflow-y: auto; padding-right: 4px; }
   @media (max-width: 480px) {
     .names { grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; grid-template-rows: none; }
   }
@@ -259,6 +260,7 @@
       <select id="wheelType" style="min-width: 90px;">
         <option value="colour">Warna</option>
         <option value="month">Bulan</option>
+        <option value="number">Nombor</option>
       </select>
     </div>
 
@@ -352,7 +354,7 @@
 </dialog>
 
 <script>
-const MAX = 24;
+const MAX = 200; // most names/slices (number wheel)
 // BM names checked against PRPM DBP (Kamus Dewan Edisi Keempat / Kamus Inggeris-Melayu Dewan).
 const COLOURS = [
   { name: 'Merah',          en: 'Red',        hex: '#E53935' },
@@ -397,6 +399,33 @@ const MONTHS = [
   { name: 'Disember',  hex: '#FB8C00' },
 ];
 
+// Number wheel: 1 to 24, slice colours taken from the basic-colour order so neighbours contrast.
+const NUMBER_HEX = ['#E53935', '#1E88E5', '#FDD835', '#43A047', '#FB8C00', '#8E24AA', '#F48FB1', '#6D4C41',
+  '#111111', '#FFFFFF', '#9E9E9E', '#00BCD4', '#1A237E', '#1B5E20', '#800000', '#D4A017',
+  '#AEEA00', '#81D4FA', '#FF00FF', '#4B0082', '#808000', '#00897B', '#B388FF', '#E8D9B5'];
+// Past 24, colours are spread round the hue circle; every slice keeps a distinct colour code.
+const NUMBERS = (() => {
+  const used = new Set(NUMBER_HEX);
+  const hexOf = (h, s, l) => {
+    const f = n => {
+      const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l);
+      return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))));
+    };
+    return '#' + [f(0), f(8), f(4)].map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase();
+  };
+  const list = [];
+  for (let i = 0; i < 200; i++) {
+    let hex = NUMBER_HEX[i];
+    for (let t = 0; !hex; t++) {
+      const c = hexOf((i * 137.508 + t * 7) % 360, 0.65, [0.45, 0.6, 0.35][(i + t) % 3]);
+      if (!used.has(c)) hex = c;
+    }
+    used.add(hex);
+    list.push({ name: String(i + 1), hex });
+  }
+  return list;
+})();
+
 // "Jingga (Orange)", "Mac (March)"; records store the BM name, English is looked up by name.
 const EN_BY_NAME = new Map([...COLOURS, ...MONTHS].map(c => [c.name, c.en]));
 const enOf = name => {
@@ -406,9 +435,12 @@ const enOf = name => {
 const dual = name => (enOf(name) ? `${name} (${enOf(name)})` : name);
 
 // Wording and limits that depend on the wheel type.
-const isMonth = () => state.wheelType === 'month';
-const noun = () => (isMonth() ? 'bulan' : 'warna');
-const maxItems = () => (isMonth() ? MONTHS.length : COLOURS.length);
+const TYPES = { colour: 'Warna', month: 'Bulan', number: 'Nombor' };
+const wheelType = () => (state.wheelType in TYPES ? state.wheelType : 'colour');
+const isMonth = () => wheelType() === 'month';
+const noun = () => TYPES[wheelType()].toLowerCase();
+const LIMITS = { colour: COLOURS.length, month: MONTHS.length, number: NUMBERS.length };
+const maxItems = () => LIMITS[wheelType()];
 const itemCount = () => Math.min(state.colourCount || MAX, maxItems());
 
 // When fewer colours are chosen, the most basic ones are used first.
@@ -464,12 +496,13 @@ function applyLocal(action, p) {
     if (p.type === s.wheelType) return s;
     if (s.records.length) throw new Error('Padam semua rekod dahulu sebelum menukar jenis roda.');
     const filled = s.names.filter(Boolean).length;
-    if (p.type === 'month' && filled > 12) {
-      throw new Error(`Roda bulan hanya ada 12 bulan, tetapi ada ${filled} nama. Kurangkan nama kepada 12 atau kurang dahulu.`);
+    const type = p.type in TYPES ? p.type : 'colour', w = TYPES[type].toLowerCase();
+    if (filled > LIMITS[type]) {
+      throw new Error(`Roda ${w} hanya ada ${LIMITS[type]} ${w}, tetapi ada ${filled} nama. Kurangkan nama kepada ${LIMITS[type]} atau kurang dahulu.`);
     }
-    s.wheelType = p.type === 'month' ? 'month' : 'colour';
-    if (s.wheelType === 'month') s.colourCount = Math.min(s.colourCount || MAX, 12);
-    log('Tetapan diubah', `Jenis roda: ${s.wheelType === 'month' ? 'Bulan' : 'Warna'}`);
+    s.wheelType = type;
+    s.colourCount = Math.min(s.colourCount || MAX, LIMITS[type]);
+    log('Tetapan diubah', `Jenis roda: ${TYPES[s.wheelType]}`);
   } else if (action === 'set_unique') {
     s.unique = !!p.unique;
     log('Tetapan diubah', `Setiap ${noun()} sekali sahaja: ${s.unique ? 'HIDUP' : 'MATI'}`);
@@ -672,6 +705,7 @@ function usedHexes() { return new Set(state.records.map(r => r.hex)); }
 // number of colours kept in rainbow order.
 function activeColours() {
   if (isMonth()) return MONTHS.slice(0, itemCount());
+  if (wheelType() === 'number') return NUMBERS.slice(0, itemCount());
   const chosen = new Set(PRIORITY.slice(0, itemCount()));
   return COLOURS.filter(c => chosen.has(c.name));
 }
@@ -705,9 +739,12 @@ function drawWheel() {
   const seg = (Math.PI * 2) / cols.length;
   // On small screens the English line would be unreadable: show the BM name only, larger.
   const compact = canvas.clientWidth > 0 && canvas.clientWidth < 420;
-  const fontPx = compact
+  // Many slices (number wheel up to 200): the font must fit the slice width near the rim.
+  const fitPx = (2 * Math.PI * (R - 40) / cols.length) * 0.85;
+  const fontPx = Math.min(fitPx, compact
     ? Math.max(24, Math.min(46, 560 / cols.length + 20))
-    : Math.max(18, Math.min(34, 520 / cols.length + 12));
+    : Math.max(18, Math.min(34, 520 / cols.length + 12)));
+  const lineW = cols.length > 60 ? 0.6 : 2;
   const slice = i => {
     const a0 = -Math.PI / 2 + i * seg; // segmen 0 bermula di penunjuk (atas)
     ctx.beginPath();
@@ -722,7 +759,7 @@ function drawWheel() {
     const a0 = slice(i);
     ctx.fillStyle = col.hex; ctx.fill();
     if (taken) { ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.fill(); }
-    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.stroke();
+    ctx.lineWidth = lineW; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.stroke();
 
     ctx.save();
     ctx.translate(c, c);
@@ -750,8 +787,9 @@ function drawWheel() {
   if (win >= 0) {
     slice(win);
     ctx.lineJoin = 'round';
-    ctx.lineWidth = 12; ctx.strokeStyle = '#fff'; ctx.stroke();
-    ctx.lineWidth = 4; ctx.strokeStyle = '#1d1b18'; ctx.stroke();
+    const thin = cols.length > 60;
+    ctx.lineWidth = thin ? 6 : 12; ctx.strokeStyle = '#fff'; ctx.stroke();
+    ctx.lineWidth = thin ? 2 : 4; ctx.strokeStyle = '#1d1b18'; ctx.stroke();
   }
 
   ctx.beginPath(); ctx.arc(c, c, R, 0, Math.PI * 2);
@@ -843,6 +881,7 @@ function renderNameInputs(keepTyped = false) {
   const typed = keepTyped ? [...wrap.querySelectorAll('input')].map(i => i.value) : [];
   const n = itemCount();
   wrap.style.setProperty('--rows', Math.ceil(n / 2));
+  wrap.classList.toggle('many', n > 24); // long lists scroll inside the panel
   wrap.innerHTML = '';
   for (let i = 0; i < n; i++) {
     const row = document.createElement('div');
@@ -1204,10 +1243,11 @@ function updateBulkInfo() {
   const n = lines.length;
   const dups = findDuplicates(lines);
   const info = $('bulkInfo');
-  let msg = n > MAX ? `${n} nama: hanya ${MAX} pertama akan dimuat.` : `${n} nama`;
+  const lim = maxItems();
+  let msg = n > lim ? `${n} nama: roda ${noun()} hanya ada ${lim} ${noun()}.` : `${n} nama`;
   if (dups.length) msg += ` | Nama berulang: ${dups.map(d => `${d.name} (baris ${d.nums.join(', ')})`).join('; ')}`;
   info.textContent = msg;
-  info.classList.toggle('error', n > MAX || dups.length > 0);
+  info.classList.toggle('error', n > lim || dups.length > 0);
 }
 // Reset: empty every name box. Records point at names, so they must be cleared first.
 async function clearNames() {
@@ -1279,10 +1319,10 @@ $('resetAll').onclick = async () => {
 // Labels, table heading and count options follow the wheel type.
 function renderTypeLabels() {
   const w = noun();
-  $('wheelType').value = isMonth() ? 'month' : 'colour';
+  $('wheelType').value = wheelType();
   $('uniqueLabel').textContent = `Setiap ${w} hanya boleh dimenangi sekali (${w} yang sudah diambil dikeluarkan dari roda)`;
   $('countLabel').textContent = `Bilangan ${w}`;
-  $('itemHead').textContent = isMonth() ? 'Bulan' : 'Warna';
+  $('itemHead').textContent = TYPES[wheelType()];
   const sel = $('colourCount');
   if (sel.options.length !== maxItems() - 1) {
     sel.innerHTML = '';
@@ -1292,14 +1332,15 @@ function renderTypeLabels() {
 
 $('wheelType').onchange = async e => {
   const type = e.target.value;
-  const back = () => { e.target.value = isMonth() ? 'month' : 'colour'; };
+  const back = () => { e.target.value = wheelType(); };
   if (state.records.length) {
     alert(`Ada ${state.records.length} rekod. Padam semua rekod dahulu sebelum menukar jenis roda.`);
     back(); return;
   }
   const filled = state.names.filter(Boolean).length;
-  if (type === 'month' && filled > MONTHS.length) {
-    alert(`Roda bulan hanya ada ${MONTHS.length} bulan, tetapi ada ${filled} nama.\n\nKurangkan nama kepada ${MONTHS.length} atau kurang dahulu.`);
+  if (filled > LIMITS[type]) {
+    const w = TYPES[type].toLowerCase();
+    alert(`Roda ${w} hanya ada ${LIMITS[type]} ${w}, tetapi ada ${filled} nama.\n\nKurangkan nama kepada ${LIMITS[type]} atau kurang dahulu.`);
     back(); return;
   }
   lastWinHex = null;
