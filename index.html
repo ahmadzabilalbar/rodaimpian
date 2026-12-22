@@ -752,6 +752,13 @@ function wheelColours() {
   return open.filter(c => !used.has(c.hex));
 }
 
+// Name wheel: plain slices, white and black in turn; the hex stays the record's identity.
+function paint(hex) {
+  if (!isNameWheel()) return hex;
+  const i = NUMBERS.findIndex(c => c.hex === hex);
+  return i % 2 ? '#1d1b18' : '#ffffff';
+}
+
 function textColour(hex) {
   const n = parseInt(hex.slice(1), 16);
   const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map(v => {
@@ -795,7 +802,7 @@ function drawWheel() {
     const isLocked = locked.has(col.name);
     const taken = !isLocked && !avail.has(col.hex) && col.hex !== lastWinHex;
     const a0 = slice(i);
-    ctx.fillStyle = isLocked ? '#d9d4cb' : col.hex; ctx.fill();
+    ctx.fillStyle = isLocked ? '#d9d4cb' : paint(col.hex); ctx.fill();
     if (taken) { ctx.fillStyle = 'rgba(255,255,255,.72)'; ctx.fill(); }
     ctx.lineWidth = lineW; ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.stroke();
 
@@ -803,7 +810,7 @@ function drawWheel() {
     ctx.translate(c, c);
     ctx.rotate(a0 + seg / 2);
     ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = taken || isLocked ? '#8a857c' : textColour(col.hex);
+    ctx.fillStyle = taken || isLocked ? '#8a857c' : textColour(paint(col.hex));
     // Two lines: BM name, English below in smaller text
     const enPx = Math.round(fontPx * 0.72);
     const y1 = compact || !enOf(col.name) ? 0 : -enPx * 0.55, y2 = fontPx * 0.6;
@@ -904,8 +911,8 @@ async function finishSpin(name, col) {
 
 function showResult(name, col) {
   const sw = $('resultSwatch');
-  sw.style.background = col.hex;
-  sw.style.color = textColour(col.hex);
+  sw.style.background = paint(col.hex);
+  sw.style.color = textColour(paint(col.hex));
   sw.innerHTML = '';
   const bm = document.createElement('div');
   bm.textContent = isNameWheel() ? name : col.name;
@@ -914,9 +921,9 @@ function showResult(name, col) {
   en.style.cssText = 'font-size: 18px; font-weight: 500; opacity: .85; text-align: center;';
   sw.append(bm);
   if (en.textContent) sw.append(en);
-  $('resultText').textContent = isNameWheel()
-    ? `Nama terpilih: ${name}`
-    : isDraw()
+  $('resultText').hidden = isNameWheel(); // the swatch already shows the name
+  sw.style.borderBottom = isNameWheel() ? '1px solid rgba(0,0,0,.12)' : '';
+  $('resultText').textContent = isDraw()
     ? `Nombor ${col.name}: ${name}`
     : `${name} mendapat ${noun()} ${dual(col.name)}`;
   $('result').showModal();
@@ -1103,7 +1110,7 @@ function render() {
     const chip = row.querySelector('.chip');
     const rec = byName.get(state.names[i]);
     chip.classList.toggle('set', !!rec);
-    chip.style.background = rec ? rec.hex : '';
+    chip.style.background = rec ? paint(rec.hex) : '';
     chip.title = isNameWheel() ? (rec ? 'Sudah dicabut' : 'Belum dicabut')
       : rec ? dual(rec.colour) : `Belum ada ${noun()}`;
   });
@@ -1158,7 +1165,7 @@ function render() {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
       </button></td>`;
     tr.children[1].textContent = r.name;
-    tr.querySelector('.sw').style.background = r.hex;
+    tr.querySelector('.sw').style.background = paint(r.hex);
     const colourCell = tr.querySelector('.swatch-cell span:last-child');
     colourCell.textContent = r.colour;
     const en = enOf(r.colour);
