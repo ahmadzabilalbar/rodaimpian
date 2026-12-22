@@ -178,7 +178,7 @@ $state += [
     'unique'      => true,
     'log'         => [],
     'colourCount' => 24,
-    'wheelType'   => 'colour', // 'colour', 'month' atau 'number'
+    'wheelType'   => 'colour', // 'colour', 'month', 'number' atau 'name'
     'lockedMonths' => [],      // roda bulan: bulan yang tidak dimasukkan dalam putaran
     'eventMode'   => false,
     'shuffles'    => 0,
@@ -202,8 +202,10 @@ if (!$isAdmin && ($state['eventMode'] || $in['action'] === 'set_event_mode')) {
     respond(403, ['error' => 'Hanya admin dibenarkan membuat perubahan semasa mod acara.']);
 }
 
-const WHEEL_TYPES  = ['colour' => 'Warna', 'month' => 'Bulan', 'number' => 'Nombor'];
-const WHEEL_LIMITS = ['colour' => 24, 'month' => 12, 'number' => 200];
+const WHEEL_TYPES  = ['colour' => 'Warna', 'month' => 'Bulan', 'number' => 'Nombor', 'name' => 'Nama'];
+const WHEEL_LIMITS = ['colour' => 24, 'month' => 12, 'number' => 200, 'name' => 200];
+// Roda nombor dan roda nama ialah cabutan: petak ke-N milik nama ke-N dalam senarai.
+$isDraw   = in_array($state['wheelType'], ['number', 'name'], true);
 $noun     = strtolower(WHEEL_TYPES[$state['wheelType']] ?? 'Warna');
 $maxCount = WHEEL_LIMITS[$state['wheelType']] ?? 24;
 const MONTH_NAMES = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
@@ -281,8 +283,8 @@ switch ($in['action']) {
         break;
 
     case 'shuffle':
-        if ($state['wheelType'] === 'number' && $state['records']) {
-            respond(409, ['error' => 'Nombor sudah dicabut: padam rekod dahulu sebelum merawak nama.']);
+        if ($isDraw && $state['records']) {
+            respond(409, ['error' => 'Cabutan sudah bermula: padam rekod dahulu sebelum merawak nama.']);
         }
         if ($state['shuffles'] >= MAX_SHUFFLES) {
             respond(409, ['error' => 'Susunan nama sudah dirawak ' . MAX_SHUFFLES . ' kali (had maksimum).']);
@@ -328,10 +330,10 @@ switch ($in['action']) {
         if ($state['wheelType'] === 'month' && in_array($colour, $state['lockedMonths'], true)) {
             respond(409, ['error' => "$colour dikunci dan tidak termasuk dalam putaran."]);
         }
-        // Roda nombor: nombor N milik nama ke-N dalam senarai.
-        if ($state['wheelType'] === 'number'
+        // Roda nombor/nama: petak N milik nama ke-N dalam senarai.
+        if ($isDraw
             && $colour !== (string) (array_search($name, $state['names'], true) + 1)) {
-            respond(422, ['error' => "Nombor $colour bukan milik $name."]);
+            respond(422, ['error' => "Petak $colour bukan milik $name."]);
         }
         foreach ($state['records'] as $r) {
             if ($r['name'] === $name) {

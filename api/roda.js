@@ -65,7 +65,7 @@ function withDefaults(s) {
     unique: true,
     log: [],
     colourCount: 24,
-    wheelType: 'colour', // 'colour', 'month' or 'number'
+    wheelType: 'colour', // 'colour', 'month', 'number' or 'name'
     lockedMonths: [],    // month wheel: months left out of the spin
     eventMode: false,
     shuffles: 0,
@@ -171,9 +171,11 @@ async function login(req, input) {
 /* ---------- Actions (same rules as api.php) ---------- */
 const cleanName = n => String(n ?? '').slice(0, MAX_NAME_LEN).replace(/\s+/g, ' ').trim();
 
-const TYPES = { colour: 'Warna', month: 'Bulan', number: 'Nombor' };
+const TYPES = { colour: 'Warna', month: 'Bulan', number: 'Nombor', name: 'Nama' };
+// Number and name wheels are draws: slice N belongs to the N-th name in the list.
+const isDraw = s => s.wheelType === 'number' || s.wheelType === 'name';
 const noun = s => TYPES[s.wheelType in TYPES ? s.wheelType : 'colour'].toLowerCase();
-const LIMITS = { colour: 24, month: 12, number: 200 };
+const LIMITS = { colour: 24, month: 12, number: 200, name: 200 };
 const maxCount = s => LIMITS[s.wheelType] || 24;
 const MONTH_NAMES = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
 // Month wheel: names must equal the months that are not locked.
@@ -245,8 +247,8 @@ function applyAction(s, input, admin) {
     }
 
     case 'shuffle': {
-      if (s.wheelType === 'number' && s.records.length) {
-        throw new HttpError(409, 'Nombor sudah dicabut: padam rekod dahulu sebelum merawak nama.');
+      if (isDraw(s) && s.records.length) {
+        throw new HttpError(409, 'Cabutan sudah bermula: padam rekod dahulu sebelum merawak nama.');
       }
       if (s.shuffles >= MAX_SHUFFLES) {
         throw new HttpError(409, `Susunan nama sudah dirawak ${MAX_SHUFFLES} kali (had maksimum).`);
@@ -286,9 +288,9 @@ function applyAction(s, input, admin) {
       if (s.wheelType === 'month' && s.lockedMonths.includes(colour)) {
         throw new HttpError(409, `${colour} dikunci dan tidak termasuk dalam putaran.`);
       }
-      // Number wheel: number N belongs to the N-th name in the list.
-      if (s.wheelType === 'number' && colour !== String(s.names.indexOf(name) + 1)) {
-        throw new HttpError(422, `Nombor ${colour} bukan milik ${name}.`);
+      // Number/name wheel: slice N belongs to the N-th name in the list.
+      if (isDraw(s) && colour !== String(s.names.indexOf(name) + 1)) {
+        throw new HttpError(422, `Petak ${colour} bukan milik ${name}.`);
       }
       for (const r of s.records) {
         if (r.name === name) throw new HttpError(409, `${name} sudah mendapat ${noun(s)} (${r.colour}).`);
