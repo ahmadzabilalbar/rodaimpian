@@ -752,11 +752,11 @@ function wheelColours() {
   return open.filter(c => !used.has(c.hex));
 }
 
-// Name wheel: plain slices, white and black in turn; the hex stays the record's identity.
+// Name wheel: plain slices, navy and cream in turn; the hex stays the record's identity.
 function paint(hex) {
   if (!isNameWheel()) return hex;
   const i = NUMBERS.findIndex(c => c.hex === hex);
-  return i % 2 ? '#1d1b18' : '#ffffff';
+  return i % 2 ? '#1F3A5F' : '#F6EFD9';
 }
 
 function textColour(hex) {
